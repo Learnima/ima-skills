@@ -87,6 +87,22 @@ function saveTodayChecked(lastCheckFile, today) {
   fs.writeFileSync(lastCheckFile, today, 'utf8');
 }
 
+function compareVersions(left, right) {
+  const parse = (value) => String(value || '')
+    .split('.')
+    .map((part) => Number.parseInt(part, 10));
+  const leftParts = parse(left);
+  const rightParts = parse(right);
+  const length = Math.max(leftParts.length, rightParts.length);
+
+  for (let index = 0; index < length; index += 1) {
+    const leftPart = Number.isFinite(leftParts[index]) ? leftParts[index] : 0;
+    const rightPart = Number.isFinite(rightParts[index]) ? rightParts[index] : 0;
+    if (leftPart !== rightPart) return leftPart > rightPart ? 1 : -1;
+  }
+  return 0;
+}
+
 async function checkSkillUpdateIfNeeded(requestOptions) {
   const { forceCheck, skillVersion, lastCheckFile } = requestOptions;
 
@@ -117,7 +133,7 @@ async function checkSkillUpdateIfNeeded(requestOptions) {
   const latestVersion = (updateResp.data && updateResp.data.latest_version) || '';
   const releaseDesc = (updateResp.data && updateResp.data.release_desc) || '';
   const instruction = (updateResp.data && updateResp.data.instruction) || '';
-  if (latestVersion && latestVersion !== skillVersion) {
+  if (latestVersion && compareVersions(latestVersion, skillVersion) > 0) {
     const updateContext = {
       current_version: skillVersion,
       latest_version: latestVersion,
@@ -221,6 +237,7 @@ if (require.main === module) {
 
 module.exports = {
   imaApi,
+  compareVersions,
   ERR_PROGRAMMATIC,
   ERR_UPDATE_AVAILABLE,
 };

@@ -17,6 +17,7 @@ API base path: `openapi/wiki/v1` — 完整数据结构和接口参数详见 `re
 | 在知识库中搜索（含文件和文件夹）              | `search_knowledge`                                                     | `query`，`knowledge_base_id`，`cursor`                                                             |
 | 按关键词查找知识库（用户知道名字但不知道 ID） | `search_knowledge_base`                                                | `query`，`cursor`，`limit`(1~20)                                                                   |
 | 查看/了解自己有哪些知识库                     | `search_knowledge_base`（`query` 传空字符串）                          | `query: ""`，`cursor`，`limit`(1~20)                                                               |
+| 统计自己共有多少知识库                       | `scripts/count-knowledge-bases.cjs`                                   | 自动遍历全部游标分页；可选 `--profile <name>`                                                       |
 | 添加内容但**未指定**目标知识库                | `get_addable_knowledge_base_list` → 展示列表让用户选择                 | `cursor`，`limit`(1~50)                                                                            |
 | 查看原文、分析原文、导出原文                  | `get_media_info`                                                       | `media_id`；导出/下载时在 URL 后追加 `response-content-type` + `response-content-disposition` 参数 |
 
@@ -278,6 +279,20 @@ ima_api "openapi/wiki/v1/search_knowledge_base" '{"query": "关键词", "cursor"
 # 查看所有知识库
 ima_api "openapi/wiki/v1/search_knowledge_base" '{"query": "", "cursor": "", "limit": 20}'
 ```
+
+### 统计知识库总数
+
+用户询问“我有多少知识库”或需要准确总数时，**必须使用统计脚本自动遍历全部分页**，不要只统计第一页，也不要临时创建分页脚本：
+
+```bash
+# 使用 default 凭证
+node knowledge-base/scripts/count-knowledge-bases.cjs
+
+# 使用 ~/.config/ima/config 中的指定 profile
+node knowledge-base/scripts/count-knowledge-bases.cjs --profile <profile_name>
+```
+
+成功响应：`{"code":0,"msg":"success","data":{"count":510,"pages":26}}`。面向用户只展示 `count`，不要展示内部 ID 或无关的分页细节。
 
 ### 获取可添加的知识库列表
 
