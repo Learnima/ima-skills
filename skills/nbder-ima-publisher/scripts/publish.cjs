@@ -72,15 +72,25 @@ function loadConfig(configPath) {
     return defaults;
   }
 
-  return {
+  // 合并配置：raw 中的空值不覆盖 defaults
+  const merged = {
     ...defaults,
-    ai: { ...defaults.ai, ...raw.ai },
     kbMap: raw.kbMap || defaults.kbMap,
     topicsFile: raw.topicsFile ? path.join(SKILL_DIR, raw.topicsFile) : defaults.topicsFile,
     stateFile: raw.stateFile ? path.join(SKILL_DIR, raw.stateFile) : defaults.stateFile,
     scheduleTime: raw.scheduleTime || defaults.scheduleTime,
     systemPrompt: raw.systemPrompt || defaults.systemPrompt,
   };
+
+  // AI 配置：raw 中的非空值优先，空值回退到 defaults（含环境变量）
+  merged.ai = { ...defaults.ai };
+  if (raw.ai) {
+    for (const [k, v] of Object.entries(raw.ai)) {
+      if (v !== '' && v !== undefined && v !== null) merged.ai[k] = v;
+    }
+  }
+
+  return merged;
 }
 
 // ==================== 状态管理 ====================

@@ -1,0 +1,9 @@
+{
+  "topics": [
+    {
+      "category": "示例分类",
+      "title": "示例标题：如何配置 ima-publisher",
+      "prompt": "写一篇关于如何配置 ima-publisher 的教程文章。内容包括：1）config.json 的 publisher 段结构；2）kbMap 的配置方法；3）topics.json 的选题池设计；4）如何使用 --dry-run 预览文章；5）如何设置定时任务。字数 1500 字左右。"
+    }
+  ]
+}

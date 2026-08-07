@@ -6,6 +6,7 @@
       "model": "agnes-2.0-flash"
     },
     "kbMap": {
+      "示例分类":     { "kbId": "test-kb-id", "kbName": "测试知识号" },
       "企业微信":     { "kbId": "", "kbName": "企业微信架构师" },
       "WorkBuddy":   { "kbId": "", "kbName": "WorkBuddy 架构师" },
       "一人OPC孵化":  { "kbId": "", "kbName": "OPC运营架构师" },
