@@ -68,8 +68,10 @@ function loadConfig(configPath) {
   }
 
   if (!raw) {
-    log('未找到配置文件，使用默认配置', 'WARN', 'CONFIG');
-    return defaults;
+    log('未找到配置文件，请从 config.json.example 复制：', 'ERROR', 'CONFIG');
+    log(`  cp config.json.example config.json`, 'INFO', 'CONFIG');
+    log('然后编辑 publisher.ai.apiKey 和 publisher.kbMap', 'INFO', 'CONFIG');
+    process.exit(1);
   }
 
   // 合并配置：raw 中的空值不覆盖 defaults

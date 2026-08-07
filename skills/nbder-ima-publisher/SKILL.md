@@ -1,5 +1,5 @@
 ---
-name: ima-publisher
+name: nbder-ima-publisher
 version: 2.0.0
 description: IMA 知识号自动运营系统。从选题池设计 → AI 文章生成 → 按分类路由发布到对应知识号 → 定时调度每日执行，全流程自动化。支持多知识号分类路由、状态管理、断点续发、沙箱恢复、跨平台定时调度。当用户说「自动发知识号」「IMA 自动运营」「知识号定时发文」「帮我经营知识号」时触发。不适用于：手动单篇发文（用 ima-knowledge 或 ima-note）、公众号文章（用 wechat-article）。
 requires:
@@ -36,7 +36,7 @@ cd ima-publisher-skill
 
 ```bash
 # 复制配置模板
-cp config.json config.json  # 或直接编辑
+cp config.json.example config.json
 
 # 编辑 config.json 的 publisher 段：
 # - ai.apiKey: 你的 AI API Key（Agnes/OpenAI/DeepSeek 等）

@@ -54,7 +54,7 @@ function saveState(state) {
 
 class ImaScheduler {
   constructor(opts = {}) {
-    // 从 config.json 读取默认时间
+    // 从 config.json 读取默认时间（config.json.example 是模板，不直接读取）
     let defaultTime = '10:00';
     const configFile = path.join(SKILL_DIR, 'config.json');
     if (fs.existsSync(configFile)) {

@@ -50,13 +50,16 @@ ima-publisher-skill/
 ### 1. 拉取 Skill
 
 ```bash
-git clone https://cnb.cool/cnbll/self-dev/ima-publisher-skill.git
+git clone https://cnb.cool/nbder/learnima/nbder-ima-publisher-skill.git
 cd ima-publisher-skill
 ```
 
 ### 2. 配置
 
-编辑 `config.json`：
+```bash
+cp config.json.example config.json
+# 编辑 config.json，填入 ai.apiKey 和 kbMap 中的 kb_id
+```
 
 ```json
 {
