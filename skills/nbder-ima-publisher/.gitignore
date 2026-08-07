@@ -1,0 +1,19 @@
+# 依赖
+node_modules/
+
+# 日志和状态
+publisher/logs/
+publisher/articles/
+publisher/publisher-state.json
+publisher/scheduler-state.json
+publisher/scheduler.pid
+
+# 抓包文件（含敏感信息）
+captured-qa-request.json
+captured-qa-request.refreshed.json
+
+# 实例数据（含敏感信息）
+instances/
+
+# 测试文件
+_test_logs/

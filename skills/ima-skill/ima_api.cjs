@@ -25,27 +25,167 @@ function ensureDir(filePath) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
 }
 
-function loadCredentials(options = {}) {
-  const clientId =
-    options.clientId ||
-    process.env.IMA_CLIENT_ID ||
-    process.env.IMA_OPENAPI_CLIENTID ||
-    readFileSafe(path.join(os.homedir(), '.config/ima/client_id'));
-  const apiKey =
-    options.apiKey ||
-    process.env.IMA_API_KEY ||
-    process.env.IMA_OPENAPI_APIKEY ||
-    readFileSafe(path.join(os.homedir(), '.config/ima/api_key'));
+/**
+ * 解析 ~/.config/ima/config 多凭证配置文件
+ *
+ * 文件格式（INI 风格，类似 git config）：
+ *
+ *   [default]
+ *   client_id = your_default_client_id
+ *   api_key = your_default_api_key
+ *
+ *   [zhangsan]
+ *   client_id = zhangsan_client_id
+ *   api_key = zhangsan_api_key
+ *
+ *   [company]
+ *   client_id = company_client_id
+ *   api_key = company_api_key
+ *
+ * 也可以用 JSON 格式：
+ *
+ *   {
+ *     "default": { "client_id": "...", "api_key": "..." },
+ *     "zhangsan": { "client_id": "...", "api_key": "..." },
+ *     "company": { "client_id": "...", "api_key": "..." }
+ *   }
+ *
+ * 优先级：options.profile 指定的 profile > [default] 段 > 顶层 client_id/api_key 文件
+ */
+function loadConfigProfiles() {
+  const configPath = path.join(os.homedir(), '.config/ima/config');
+  const raw = readFileSafe(configPath);
+  if (!raw) return null;
 
-  if (!clientId || !apiKey) {
-    const err = new Error('missing credentials');
-    err.code = ERR_PROGRAMMATIC;
-    err.msg =
-      '未找到 IMA 凭证（clientId / apiKey）。请设置 IMA_CLIENT_ID 和 IMA_API_KEY 环境变量，或将凭证放置在 ~/.config/ima/ 目录下。';
-    throw err;
+  // 尝试 JSON 格式
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      return { profiles: parsed, format: 'json' };
+    }
+  } catch {
+    // 非 JSON，按 INI 解析
   }
 
-  return { clientId, apiKey };
+  // INI 格式解析
+  const profiles = {};
+  let currentSection = 'default';
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+
+    // [section]
+    const sectionMatch = trimmed.match(/^\[([^\]]+)\]$/);
+    if (sectionMatch) {
+      currentSection = sectionMatch[1].trim();
+      if (!profiles[currentSection]) profiles[currentSection] = {};
+      continue;
+    }
+
+    // key = value
+    const kvMatch = trimmed.match(/^(\w+)\s*=\s*(.+)$/);
+    if (kvMatch) {
+      const key = kvMatch[1].trim();
+      const value = kvMatch[2].trim().replace(/^["']|["']$/g, '');
+      if (!profiles[currentSection]) profiles[currentSection] = {};
+      profiles[currentSection][key] = value;
+    }
+  }
+
+  return Object.keys(profiles).length > 0 ? { profiles, format: 'ini' } : null;
+}
+
+function loadCredentials(options = {}) {
+  const source = { level: 0, description: '', profile: '', configFormat: '' };
+
+  // 1. 显式传入的凭证（最高优先级）
+  if (options.clientId && options.apiKey) {
+    source.level = 1;
+    source.description = 'options.clientId + options.apiKey（程序内显式传入）';
+    return { clientId: options.clientId, apiKey: options.apiKey, source };
+  }
+
+  // 2. 环境变量
+  const envClientId =
+    process.env.IMA_CLIENT_ID ||
+    process.env.IMA_OPENAPI_CLIENTID;
+  const envApiKey =
+    process.env.IMA_API_KEY ||
+    process.env.IMA_OPENAPI_APIKEY;
+  if (envClientId && envApiKey) {
+    source.level = 2;
+    source.description = '环境变量 IMA_OPENAPI_CLIENTID / IMA_OPENAPI_APIKEY';
+    return { clientId: envClientId, apiKey: envApiKey, source };
+  }
+
+  // 3. config 文件中的指定 profile
+  const profileName = options.profile || process.env.IMA_PROFILE || process.env.IMA_OPENAPI_PROFILE;
+  const configData = loadConfigProfiles();
+  if (configData) {
+    source.configFormat = configData.format;
+    const targetProfile = profileName || 'default';
+    const profile = configData.profiles[targetProfile];
+    if (profile && profile.client_id && profile.api_key) {
+      source.level = profileName ? 3 : 4;
+      source.profile = targetProfile;
+      source.description = profileName
+        ? `config 文件 profile "${profileName}"（${configData.format} 格式）`
+        : `config 文件 [default] 段（${configData.format} 格式）`;
+      return { clientId: profile.client_id, apiKey: profile.api_key, source };
+    }
+    // 如果指定了 profile 但不存在，报错
+    if (profileName && !profile) {
+      const err = new Error('profile not found');
+      err.code = ERR_PROGRAMMATIC;
+      const available = Object.keys(configData.profiles).join(', ');
+      err.msg = `config 文件中未找到 profile "${profileName}"。可用 profile: ${available || '(无)'}`;
+      throw err;
+    }
+  }
+
+  // 4. 旧式单独文件（client_id / api_key）
+  const fileClientId = readFileSafe(path.join(os.homedir(), '.config/ima/client_id'));
+  const fileApiKey = readFileSafe(path.join(os.homedir(), '.config/ima/api_key'));
+  if (fileClientId && fileApiKey) {
+    source.level = 5;
+    source.description = '旧式文件 ~/.config/ima/client_id + ~/.config/ima/api_key';
+    return { clientId: fileClientId, apiKey: fileApiKey, source };
+  }
+
+  // 都没找到
+  const err = new Error('missing credentials');
+  err.code = ERR_PROGRAMMATIC;
+  err.msg =
+    '未找到 IMA 凭证。请通过以下方式之一配置：\n' +
+    '  1. 环境变量 IMA_OPENAPI_CLIENTID / IMA_OPENAPI_APIKEY\n' +
+    '  2. ~/.config/ima/config 文件（支持多 profile，见文档）\n' +
+    '  3. ~/.config/ima/client_id 和 ~/.config/ima/api_key 文件';
+  throw err;
+}
+
+/**
+ * 打印凭证加载的调试信息到 stderr
+ */
+function debugCredentials(credSource) {
+  const lines = [
+    '--- 凭证调试信息 ---',
+    `来源: ${credSource.description}`,
+    `优先级: 第 ${credSource.level} 级（共 5 级，1=最高）`,
+  ];
+  if (credSource.profile) {
+    lines.push(`Profile: ${credSource.profile}`);
+  }
+  if (credSource.configFormat) {
+    lines.push(`Config 格式: ${credSource.configFormat}`);
+  }
+  lines.push('--- 优先级参考 ---');
+  lines.push('  1. options.clientId + options.apiKey（显式传入）');
+  lines.push('  2. 环境变量 IMA_OPENAPI_CLIENTID / IMA_OPENAPI_APIKEY');
+  lines.push('  3. config 文件指定 profile（IMA_PROFILE 或 options.profile）');
+  lines.push('  4. config 文件 [default] 段');
+  lines.push('  5. 旧式文件 ~/.config/ima/client_id + ~/.config/ima/api_key');
+  lines.push('--------------------');
+  process.stderr.write(lines.join('\n') + '\n');
 }
 
 function loadSkillVersion(options = {}) {
@@ -156,7 +296,13 @@ async function imaApi(apiPath, body, options = {}) {
   const forceCheck = options.forceCheck || options.forceUpdateCheck || process.env.IMA_FORCE_UPDATE_CHECK === '1';
   const baseUrl = options.baseUrl || process.env.IMA_BASE_URL || DEFAULT_BASE_URL;
   const lastCheckFile = options.lastCheckFile || process.env.IMA_LAST_CHECK_FILE || DEFAULT_LAST_CHECK_FILE;
-  const { clientId, apiKey } = loadCredentials(options);
+  const { clientId, apiKey, source } = loadCredentials(options);
+
+  // --debug：打印凭证来源到 stderr
+  if (options.debug || process.env.IMA_DEBUG === '1') {
+    debugCredentials(source);
+  }
+
   const skillVersion = loadSkillVersion(options);
 
   const requestOptions = {
@@ -204,6 +350,10 @@ function parseOptions(raw, restArgs) {
 
   if (restArgs.includes('--force-update-check')) {
     options.forceCheck = true;
+  }
+
+  if (restArgs.includes('--debug')) {
+    options.debug = true;
   }
 
   return options;
