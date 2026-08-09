@@ -206,7 +206,7 @@ node scripts/scheduler.cjs --verbose        # DEBUG 日志
 
 - **max_tokens**：32768，一步到位覆盖到 2 万字长文（模型按 prompt 实际产出，不会因上限放宽而多写）
 - **流式 SSE**：逐块接收 `delta.content`，避免长文生成触发网关 504 超时
-- **空闲超时**：默认 90s 无新数据则中断（可配置 `ai.streamIdleTimeoutMs`），给长文生成中的思考停顿留缓冲
+- **空闲超时**：默认 120s 无新数据则中断（可配置 `ai.streamIdleTimeoutMs`），给长文生成中的思考停顿留缓冲
 - 重试策略：429 限流/502/空响应时自动重试，最多 3 次
 
 ## 状态管理

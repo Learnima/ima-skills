@@ -332,8 +332,8 @@ async function generateArticle(topic, aiConfig, systemPrompt) {
   });
 
   const url = `${aiConfig.apiBaseUrl}/chat/completions`;
-  // 流式下按「相邻数据块空闲超时」判断卡死，默认 90s 无新数据则中断
-  const idleTimeoutMs = aiConfig.streamIdleTimeoutMs || 90000;
+  // 流式下按「相邻数据块空闲超时」判断卡死，默认 120s 无新数据则中断
+  const idleTimeoutMs = aiConfig.streamIdleTimeoutMs || 120000;
   log(`正在调用 AI 生成文章（${aiConfig.model}，流式）...`, 'INFO', 'AI');
 
   for (let attempt = 0; attempt < 3; attempt++) {

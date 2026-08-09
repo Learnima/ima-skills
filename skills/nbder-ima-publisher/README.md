@@ -195,7 +195,7 @@ schtasks /create /tn "IMA-AutoPost" /tr "node C:\path\to\scripts\scheduler.cjs -
 | 参数 | 位置 | 当前值 | 调整建议 | 说明 |
 |------|------|--------|---------|------|
 | `max_tokens` | publish.cjs `generateArticle` | 32768 | 按需调小（8192=5千字 / 16384=1万字） | 输出上限，必须 ≥ 文章实际 tokens |
-| `streamIdleTimeoutMs` | config.json `ai` 段（可选） | 90000 | 120000+ | 文章越长生成越慢，空闲超时相应放宽 |
+| `streamIdleTimeoutMs` | config.json `ai` 段（可选） | 120000 | 150000+ | 文章越长生成越慢，空闲超时相应放宽 |
 
 **估算参考**：中文 1 字 ≈ 1.5 tokens
 

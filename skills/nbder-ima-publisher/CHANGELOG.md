@@ -6,7 +6,7 @@
 
 - **四层架构**：topics.json 升级为 `创作者 → 知识库 → 板块 → 选题` 层级结构（schema v2），知识库路由内嵌，不再依赖 kbMap
 - **按知识库独立轮转**：每个知识库独立游标、独立当天去重，多知识库互不干扰
-- **流式 SSE 生成**：generateArticle 改为 `stream: true`，逐块接收 `delta.content`，根治长文网关 504 超时；空闲超时 90s 防卡死
+- **流式 SSE 生成**：generateArticle 改为 `stream: true`，逐块接收 `delta.content`，根治长文网关 504 超时；空闲超时 120s 防卡死
 - **OpenAPI 凭证发布**：新增 `publishViaOpenapi` 函数，通过 ima_api.cjs 走 client_id + api_key 鉴权，不依赖 cookie 登录态
 - **双凭证共存**：`publishMode` 三模式分派 — `openapi`（纯 OpenAPI）/ `cookie`（纯 SDK）/ `auto`（先 openapi 失败降级 cookie）
 - **CLI 新增 `--kb <kbId>`**：仅处理指定知识库；`--status` 按知识库分组展示；`--reset --kb` 单库重置
@@ -22,8 +22,8 @@
 
 ### 变更 (Changed)
 
-- **max_tokens**：4096 → 8192，实测 10409 字符长文未截断（≈6900 tokens，低于上限）
-- **streamIdleTimeoutMs**：默认 60s → 90s，给长文生成中的思考停顿更多缓冲
+- **max_tokens**：4096 → 32768（一步到位），实测 15848 字符长文未截断（≈10500 tokens，远低于上限）
+- **streamIdleTimeoutMs**：默认 90s → 120s，实测 20000 字长文生成时首次"思考停顿"会触发 90s 超时，调到 120s 避免误判中断
 - **kbMap 降级**：v2 路由已内嵌 topics.json，kbMap 保留为 v1 兼容（留空即可）
 - **过时提示更新**：`--list-kb` 和配置缺失提示引导到 topics.json 的 `knowledgeBases[].kbId`
 
@@ -36,6 +36,7 @@
 - 3 篇真实发布（index 0→1→2），游标推进 0→1→2→3，OpenAPI 链路稳定
 - 多知识库遍历：2 库并发，跳过已发库、发布新库，隔离正常
 - 长文截断测试：8000 字选题 → 产出 10409 字符，未截断
+- 超长文测试：20000 字选题 → 产出 15848 字符（≈10500 tokens），32768 上限下未截断；首次 90s 空闲超时触发重试，调到 120s 后解决
 - 超长输入测试：~12000 tokens 输入 → 网关 200 正常返回，未 400、未静默截断
 
 ---
