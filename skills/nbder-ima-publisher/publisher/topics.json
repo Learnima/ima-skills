@@ -9,6 +9,7 @@
         {
           "kbId": "YIP4vFMAX91jXHZgE1OGwmLu3sDxtZWLgDo5sy14RI0=",
           "kbName": "AI漫剧知识库集中营",
+          "publishMode": "openapi",
           "sections": [
             {
               "name": "制作工具深度评测",

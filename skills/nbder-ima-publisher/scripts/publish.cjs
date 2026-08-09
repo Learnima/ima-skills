@@ -19,6 +19,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
+const { execFileSync } = require('child_process');
 const { createLogger } = require('../lib/ima-logger.cjs');
 
 // ==================== 日志 ====================
@@ -40,6 +42,14 @@ function loadConfig(configPath) {
       apiBaseUrl: process.env.AI_API_BASE || 'https://apihub.agnes-ai.com/v1',
       apiKey: process.env.AI_API_KEY || process.env.AGNES_API_KEY || '',
       model: process.env.AI_MODEL || 'agnes-2.0-flash',
+    },
+    publishMode: 'cookie',  // 全局默认：cookie | openapi | auto
+    openapi: {
+      // OpenAPI 凭证：留空则走环境变量 IMA_OPENAPI_CLIENTID / IMA_OPENAPI_APIKEY
+      clientId: '',
+      apiKey: '',
+      // ima_api.cjs 路径（默认指向同级 ima-skill 安装目录）
+      scriptPath: '',
     },
     kbMap: {},
     topicsFile: path.join(SKILL_DIR, 'publisher', 'topics.json'),
@@ -77,6 +87,8 @@ function loadConfig(configPath) {
   // 合并配置：raw 中的空值不覆盖 defaults
   const merged = {
     ...defaults,
+    publishMode: raw.publishMode || defaults.publishMode,
+    openapi: { ...defaults.openapi },
     kbMap: raw.kbMap || defaults.kbMap,
     topicsFile: raw.topicsFile ? path.join(SKILL_DIR, raw.topicsFile) : defaults.topicsFile,
     stateFile: raw.stateFile ? path.join(SKILL_DIR, raw.stateFile) : defaults.stateFile,
@@ -90,6 +102,21 @@ function loadConfig(configPath) {
     for (const [k, v] of Object.entries(raw.ai)) {
       if (v !== '' && v !== undefined && v !== null) merged.ai[k] = v;
     }
+  }
+
+  // OpenAPI 凭证：raw 中非空值优先，空值回退到环境变量
+  if (raw.openapi) {
+    for (const [k, v] of Object.entries(raw.openapi)) {
+      if (v !== '' && v !== undefined && v !== null) merged.openapi[k] = v;
+    }
+  }
+  // 环境变量兜底
+  if (!merged.openapi.clientId) merged.openapi.clientId = process.env.IMA_OPENAPI_CLIENTID || '';
+  if (!merged.openapi.apiKey) merged.openapi.apiKey = process.env.IMA_OPENAPI_APIKEY || '';
+  // ima_api.cjs 默认路径：ima-skill 安装目录
+  if (!merged.openapi.scriptPath) {
+    const defaultScript = path.join(os.homedir(), '.trae-cn', 'skills', 'ima-skill', 'ima_api.cjs');
+    merged.openapi.scriptPath = fs.existsSync(defaultScript) ? defaultScript : '';
   }
 
   return merged;
@@ -147,6 +174,7 @@ function parseUnits(topicsData, config) {
           instance: creator.instance || '',
           kbId: kb.kbId,
           kbName: kb.kbName,
+          publishMode: kb.publishMode || '',  // 空则用全局 config.publishMode
           scheduleTime: kb.scheduleTime,
           topics: flatTopics,
         });
@@ -353,6 +381,69 @@ async function publishToIma(client, title, content, kbId, kbName) {
   return result.noteId;
 }
 
+// ==================== OpenAPI 凭证发布（不依赖 cookie 登录态） ====================
+//
+// 通过 ima_api.cjs 调用 IMA OpenAPI（client_id + api_key 鉴权），
+// 走 import_doc（创建笔记）+ add_knowledge（加入知识库）两步。
+// 与 publishToIma（cookie 态 SDK）共存，按 publishMode 分派。
+
+function callImaApi(scriptPath, apiPath, body, openapiConfig) {
+  // 用子进程调用 ima_api.cjs，凭证通过环境变量注入（避免命令行泄露）
+  const env = {
+    ...process.env,
+    IMA_OPENAPI_CLIENTID: openapiConfig.clientId,
+    IMA_OPENAPI_APIKEY: openapiConfig.apiKey,
+  };
+  const raw = execFileSync('node', [scriptPath, apiPath, JSON.stringify(body)], {
+    encoding: 'utf8',
+    env,
+    cwd: path.dirname(scriptPath),
+  });
+  // ima_api.cjs 成功时 stdout 返回业务 JSON，失败时进程非 0 退出 + stderr JSON
+  const parsed = JSON.parse(raw);
+  if (parsed.code !== 0) {
+    const err = new Error(`OpenAPI ${apiPath} 失败: ${parsed.msg || raw.substring(0, 200)}`);
+    err.openapiCode = parsed.code;
+    err.openapiMsg = parsed.msg;
+    throw err;
+  }
+  return parsed;
+}
+
+async function publishViaOpenapi(title, content, kbId, kbName, openapiConfig) {
+  if (!openapiConfig.clientId || !openapiConfig.apiKey) {
+    throw new Error('OpenAPI 凭证未配置（publisher.openapi.clientId/apiKey 或环境变量 IMA_OPENAPI_CLIENTID/APIKEY）');
+  }
+  if (!openapiConfig.scriptPath || !fs.existsSync(openapiConfig.scriptPath)) {
+    throw new Error(`ima_api.cjs 未找到: ${openapiConfig.scriptPath}`);
+  }
+
+  log(`[OpenAPI] 发布文章到「${kbName}」...`, 'INFO', 'PUBLISH');
+
+  // Step 1: 创建笔记
+  const noteResp = callImaApi(openapiConfig.scriptPath, 'openapi/note/v1/import_doc', {
+    title,
+    content,
+    content_format: 1,
+  }, openapiConfig);
+  const noteId = noteResp.data?.note_id || noteResp.note_id || noteResp.data?.id;
+  if (!noteId) {
+    throw new Error(`创建笔记后未获得 note_id: ${JSON.stringify(noteResp).substring(0, 200)}`);
+  }
+  log(`[OpenAPI] 笔记创建成功，note_id=${noteId}`, 'INFO', 'PUBLISH');
+
+  // Step 2: 加入知识库
+  const addResp = callImaApi(openapiConfig.scriptPath, 'openapi/wiki/v1/add_knowledge', {
+    media_type: 11,
+    note_info: { content_id: noteId },
+    knowledge_base_id: kbId,
+    title,
+  }, openapiConfig);
+  log(`[OpenAPI] 知识库添加结果：${JSON.stringify(addResp).substring(0, 300)}`, 'DEBUG', 'PUBLISH');
+
+  return noteId;
+}
+
 async function listKnowledgeBases(client) {
   const list = await client.getKnowledgeBaseList({ type: 1004, pageSize: 50 });
   if (list.length > 0) {
@@ -550,14 +641,38 @@ async function main() {
       continue;
     }
 
-    // 发布（按 instance 复用登录态）
+    // 发布：按 publishMode 分派（openapi | cookie | auto）
+    const mode = unit.publishMode || config.publishMode || 'cookie';
     try {
-      let client = clientCache.get(unit.instance || '');
-      if (!client) {
-        client = await getImaClient(unit.instance);
-        clientCache.set(unit.instance || '', client);
+      let noteId;
+
+      if (mode === 'openapi') {
+        // 纯 OpenAPI 凭证发布
+        noteId = await publishViaOpenapi(topic.title, articleContent, unit.kbId, unit.kbName, config.openapi);
+      } else if (mode === 'cookie') {
+        // 纯 cookie 态 SDK 发布
+        let client = clientCache.get(unit.instance || '');
+        if (!client) {
+          client = await getImaClient(unit.instance);
+          clientCache.set(unit.instance || '', client);
+        }
+        noteId = await publishToIma(client, topic.title, articleContent, unit.kbId, unit.kbName);
+      } else if (mode === 'auto') {
+        // auto：先试 OpenAPI，失败再降级 cookie
+        try {
+          noteId = await publishViaOpenapi(topic.title, articleContent, unit.kbId, unit.kbName, config.openapi);
+        } catch (openapiErr) {
+          log(`[auto] OpenAPI 发布失败，降级到 cookie 态：${openapiErr.message}`, 'WARN', 'PUBLISH');
+          let client = clientCache.get(unit.instance || '');
+          if (!client) {
+            client = await getImaClient(unit.instance);
+            clientCache.set(unit.instance || '', client);
+          }
+          noteId = await publishToIma(client, topic.title, articleContent, unit.kbId, unit.kbName);
+        }
+      } else {
+        throw new Error(`未知 publishMode: ${mode}（应为 openapi/cookie/auto）`);
       }
-      const noteId = await publishToIma(client, topic.title, articleContent, unit.kbId, unit.kbName);
 
       // 更新该知识库的独立游标
       kbState.last_index = index;
@@ -572,14 +687,19 @@ async function main() {
       });
       saveState(config.stateFile, state);
 
-      log(`✅ 《${topic.title}》已发布到「${unit.kbName}」（下次索引 ${(index + 1) % unit.topics.length}）`, 'INFO', 'MAIN');
+      log(`✅ 《${topic.title}》已发布到「${unit.kbName}」[${mode}]（下次索引 ${(index + 1) % unit.topics.length}）`, 'INFO', 'MAIN');
       summary.published.push({ kb: unit.kbName, title: topic.title });
     } catch (err) {
       log(`❌ 「${unit.kbName}」发文失败：${err.message}`, 'ERROR', 'MAIN');
+      // cookie 态 SDK 的认证错误
       if (err.code === 600001) {
         log('token 已过期，请运行 auto-refresh-cookie.cjs --apply 或重新登录 IMA', 'ERROR', 'MAIN');
       } else if (err.code === 41) {
         log('登录过期，请在 IMA 客户端重新登录', 'ERROR', 'MAIN');
+      }
+      // OpenAPI 的业务错误
+      if (err.openapiCode !== undefined) {
+        log(`[OpenAPI] 错误码=${err.openapiCode}：${err.openapiMsg}`, 'ERROR', 'MAIN');
       }
       summary.failed.push({ kb: unit.kbName, reason: err.message });
     }
