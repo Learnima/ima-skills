@@ -394,12 +394,43 @@ function callImaApi(scriptPath, apiPath, body, openapiConfig) {
     IMA_OPENAPI_CLIENTID: openapiConfig.clientId,
     IMA_OPENAPI_APIKEY: openapiConfig.apiKey,
   };
-  const raw = execFileSync('node', [scriptPath, apiPath, JSON.stringify(body)], {
-    encoding: 'utf8',
-    env,
-    cwd: path.dirname(scriptPath),
-  });
-  // ima_api.cjs 成功时 stdout 返回业务 JSON，失败时进程非 0 退出 + stderr JSON
+
+  let raw;
+  try {
+    raw = execFileSync('node', [scriptPath, apiPath, JSON.stringify(body)], {
+      encoding: 'utf8',
+      env,
+      cwd: path.dirname(scriptPath),
+      timeout: 30000,  // #3: 30s 超时，防止服务端挂起卡死主流程
+    });
+  } catch (err) {
+    // execFileSync 在子进程非 0 退出时抛异常，stdout 为空，错误在 err.stderr
+    // ima_api.cjs 的程序级错误（缺凭证/网络错误/JSON解析失败）走 process.exit(1) + stderr JSON
+    let errMsg = err.message;
+    let openapiCode;
+    let openapiMsg;
+    if (err.stderr) {
+      try {
+        const stderrJson = JSON.parse(err.stderr);
+        errMsg = `OpenAPI ${apiPath} 失败: ${stderrJson.msg || err.stderr}`;
+        openapiCode = stderrJson.code;
+        openapiMsg = stderrJson.msg;
+      } catch {
+        // stderr 不是 JSON（如 node 崩溃、超时），用原始信息
+        errMsg = `OpenAPI ${apiPath} 子进程异常: ${err.stderr.substring(0, 200)}`;
+      }
+    }
+    // 超时单独标注
+    if (err.signal === 'SIGTERM' || /timed out/i.test(err.message)) {
+      errMsg = `OpenAPI ${apiPath} 请求超时（30s）`;
+    }
+    const e = new Error(errMsg);
+    e.openapiCode = openapiCode;
+    e.openapiMsg = openapiMsg;
+    throw e;
+  }
+
+  // 进程正常退出（exit 0），解析 stdout 的业务 JSON
   const parsed = JSON.parse(raw);
   if (parsed.code !== 0) {
     const err = new Error(`OpenAPI ${apiPath} 失败: ${parsed.msg || raw.substring(0, 200)}`);
@@ -480,6 +511,17 @@ function preFlightChecks(config, units) {
     }
     if (u.topics.length === 0) {
       log(`警告：知识库「${u.kbName}」选题池为空`, 'WARN', 'CHECK');
+    }
+
+    // #2: openapi/auto 模式的前置校验（在 AI 生成前发现问题，避免浪费生成成本）
+    const mode = u.publishMode || config.publishMode || 'cookie';
+    if (mode === 'openapi' || mode === 'auto') {
+      if (!config.openapi.clientId || !config.openapi.apiKey) {
+        errors.push(`知识库「${u.kbName}」publishMode=${mode}，但 OpenAPI 凭证未配置（publisher.openapi.clientId/apiKey 或环境变量 IMA_OPENAPI_CLIENTID/APIKEY）`);
+      }
+      if (!config.openapi.scriptPath || !fs.existsSync(config.openapi.scriptPath)) {
+        errors.push(`知识库「${u.kbName}」publishMode=${mode}，但 ima_api.cjs 未找到: ${config.openapi.scriptPath || '(未配置)'}`);
+      }
     }
   });
 
