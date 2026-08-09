@@ -186,6 +186,44 @@ schtasks /create /tn "IMA-AutoPost" /tr "node C:\path\to\scripts\scheduler.cjs -
 - [references/troubleshooting.md](./references/troubleshooting.md) — 踩坑 & 排障
 - [references/error-codes.md](./references/error-codes.md) — 错误码字典
 
+## ❓ FAQ
+
+### 如何生成更长的文章（超过 8192 tokens）？
+
+当前 `max_tokens` 已设为 32768，足够 2 万字长文。如需进一步调整：
+
+| 参数 | 位置 | 当前值 | 调整建议 | 说明 |
+|------|------|--------|---------|------|
+| `max_tokens` | publish.cjs `generateArticle` | 32768 | 按需调小（8192=5千字 / 16384=1万字） | 输出上限，必须 ≥ 文章实际 tokens |
+| `streamIdleTimeoutMs` | config.json `ai` 段（可选） | 90000 | 120000+ | 文章越长生成越慢，空闲超时相应放宽 |
+
+**估算参考**：中文 1 字 ≈ 1.5 tokens
+
+| 目标字数 | 估算 tokens | 建议 max_tokens |
+|---------|------------|----------------|
+| 5000 字 | ~7500 | 8192（当前默认） |
+| 10000 字 | ~15000 | 16384 |
+| 20000 字 | ~30000 | 32768 |
+
+> 注意：`max_tokens` 是允许上限，不是固定消耗。模型按 prompt 要求产出，不会因上限放宽而多写。
+
+### 模型上下文窗口升级后需要改代码吗？
+
+**不需要**。上下文窗口控制的是"能接收多少输入"，与 `max_tokens`（输出上限）是两个独立参数。模型侧窗口升级对代码透明，无需任何调整。
+
+唯一需要手动调整的场景：你想生成**更长的文章**——这是你自己对内容长度的需求变化，与模型窗口升级无关。
+
+### OpenAPI 凭证和 cookie 登录态有什么区别？
+
+| 维度 | OpenAPI 凭证 | cookie 登录态 |
+|------|-------------|-------------|
+| 鉴权 | client_id + api_key | IMA 客户端 cookie |
+| 依赖 | ima_api.cjs（来自 ima-skill） | captured-qa-request.json + instances/ |
+| 过期处理 | 凭证到期需更换 | token 过期可自动刷新（需 IMA 客户端运行） |
+| 推荐度 | ⭐ 推荐，长期稳定 | 原有方式，需 token 有效 |
+
+通过 `publishMode` 配置：`openapi`（纯 OpenAPI）/ `cookie`（纯 SDK）/ `auto`（先 openapi 失败降级 cookie）。
+
 ## 📄 License
 
 MIT — 自由使用、修改、分发。

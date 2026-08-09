@@ -1,5 +1,45 @@
 # 更新日志 (Changelog)
 
+## [2.1.0] - 2026-08-09
+
+### 新增 (Added)
+
+- **四层架构**：topics.json 升级为 `创作者 → 知识库 → 板块 → 选题` 层级结构（schema v2），知识库路由内嵌，不再依赖 kbMap
+- **按知识库独立轮转**：每个知识库独立游标、独立当天去重，多知识库互不干扰
+- **流式 SSE 生成**：generateArticle 改为 `stream: true`，逐块接收 `delta.content`，根治长文网关 504 超时；空闲超时 90s 防卡死
+- **OpenAPI 凭证发布**：新增 `publishViaOpenapi` 函数，通过 ima_api.cjs 走 client_id + api_key 鉴权，不依赖 cookie 登录态
+- **双凭证共存**：`publishMode` 三模式分派 — `openapi`（纯 OpenAPI）/ `cookie`（纯 SDK）/ `auto`（先 openapi 失败降级 cookie）
+- **CLI 新增 `--kb <kbId>`**：仅处理指定知识库；`--status` 按知识库分组展示；`--reset --kb` 单库重置
+- **callImaApi 单元测试**：`scripts/test-callImaApi.cjs`，6 场景覆盖正常/业务错误/程序错误/非JSON/超时/空stderr
+- **状态分桶**：publisher-state.json 改为 `{ schemaVersion: 2, byKb: { "<kbId>": {...} } }`，各库独立游标
+- **SKILL.md 全面更新**：四层架构、发布模式表、流式参数、按知识库状态、故障排查新增 OpenAPI/流式空响应
+
+### 修复 (Fixed)
+
+- **callImaApi 异常捕获**：execFileSync 非 0 退出时从 `err.stderr` 解析程序级错误（缺凭证/网络错误），提取 code/msg；非 JSON 回退原始文本
+- **preFlightChecks 前置校验**：openapi/auto 模式在 AI 生成前校验凭证与脚本路径，避免浪费生成成本
+- **execFileSync 超时保护**：加 30s timeout，超时单独标注，防止服务端挂起卡死主流程
+
+### 变更 (Changed)
+
+- **max_tokens**：4096 → 8192，实测 10409 字符长文未截断（≈6900 tokens，低于上限）
+- **streamIdleTimeoutMs**：默认 60s → 90s，给长文生成中的思考停顿更多缓冲
+- **kbMap 降级**：v2 路由已内嵌 topics.json，kbMap 保留为 v1 兼容（留空即可）
+- **过时提示更新**：`--list-kb` 和配置缺失提示引导到 topics.json 的 `knowledgeBases[].kbId`
+
+### 移除 (Removed)
+
+- **autopost.py**：旧 Python 脚本已删除，由 Node.js publish.cjs 完全替代
+
+### 验证 (Verified)
+
+- 3 篇真实发布（index 0→1→2），游标推进 0→1→2→3，OpenAPI 链路稳定
+- 多知识库遍历：2 库并发，跳过已发库、发布新库，隔离正常
+- 长文截断测试：8000 字选题 → 产出 10409 字符，未截断
+- 超长输入测试：~12000 tokens 输入 → 网关 200 正常返回，未 400、未静默截断
+
+---
+
 ## [2.0.0] - 2026-08-07
 
 ### 重构 (Refactored)

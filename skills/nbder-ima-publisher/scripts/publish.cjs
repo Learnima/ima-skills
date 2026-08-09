@@ -80,7 +80,7 @@ function loadConfig(configPath) {
   if (!raw) {
     log('未找到配置文件，请从 config.json.example 复制：', 'ERROR', 'CONFIG');
     log(`  cp config.json.example config.json`, 'INFO', 'CONFIG');
-    log('然后编辑 publisher.ai.apiKey 和 publisher.kbMap', 'INFO', 'CONFIG');
+    log('然后编辑 publisher.ai.apiKey 和 publisher.openapi（或 topics.json 的 knowledgeBases[].kbId）', 'INFO', 'CONFIG');
     process.exit(1);
   }
 
@@ -327,13 +327,13 @@ async function generateArticle(topic, aiConfig, systemPrompt) {
       { role: 'user', content: userPrompt },
     ],
     temperature: 0.8,
-    max_tokens: 4096,
+    max_tokens: 32768,
     stream: true,
   });
 
   const url = `${aiConfig.apiBaseUrl}/chat/completions`;
-  // 流式下按「相邻数据块空闲超时」判断卡死，默认 60s 无新数据则中断
-  const idleTimeoutMs = aiConfig.streamIdleTimeoutMs || 60000;
+  // 流式下按「相邻数据块空闲超时」判断卡死，默认 90s 无新数据则中断
+  const idleTimeoutMs = aiConfig.streamIdleTimeoutMs || 90000;
   log(`正在调用 AI 生成文章（${aiConfig.model}，流式）...`, 'INFO', 'AI');
 
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -483,7 +483,7 @@ async function listKnowledgeBases(client) {
       console.log(`  [${i}] ${kb.name} (id=${kb.id}, 订阅=${kb.member_count}, 文档=${kb.doc_count})`);
     });
     console.log(`\n共 ${list.length} 个知识号`);
-    console.log('\n将 kb_id 填入 config.json 的 publisher.kbMap 中。');
+    console.log('\n将 kb_id 填入 topics.json 的 knowledgeBases[].kbId 中。');
   } else {
     console.log('未找到知识号，或 token 已过期（请先运行 auto-refresh-cookie.cjs --apply）');
   }
