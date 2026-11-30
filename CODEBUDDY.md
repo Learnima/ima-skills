@@ -17,7 +17,7 @@ skills/ima-skill/                  # main product: IMA OpenAPI skill (notes + kn
   SKILL.md                        # root skill: routing table, mandatory rules, credential setup, API template
   ima_api.cjs                     # single API gateway (CLI + require-able module)
   meta.json                       # version + required_binaries (runtime version source of truth)
-  notes/                          # SKILL.md, references/api.md
+  notes/                          # SKILL.md, references/api.md, scripts/ (note-images.cjs)
   knowledge-base/                 # SKILL.md, references/api.md, scripts/ (preflight, COS upload, count)
 skills/nbder-ima-publisher/       # automated "knowledge account" publisher (v2.x), separate skill
   SKILL.md, README.md, CHANGELOG.md, config.json.example
@@ -63,9 +63,11 @@ python skills/nbder-skill-creator/scripts/quick_validate.py <skill-dir>   # SKIL
 ### Helper scripts (ima-skill)
 
 ```bash
-node skills/ima-skill/knowledge-base/scripts/preflight-check.cjs --file <path> [--content-type <mime>]  # GATE 1, emits file_name/file_ext/file_size/media_type/content_type
+node skills/ima-skill/knowledge-base/scripts/preflight-check.cjs --file <path> [--content-type <mime>]  # upload gate 1; emits file_name/file_ext/file_size/media_type/content_type; validates image magic bytes
 node skills/ima-skill/knowledge-base/scripts/cos-upload.cjs --file <path> --secret-id ... --secret-key ... --token ... --bucket ... --region ... --cos-key ... --content-type ... --start-time ... --expired-time ... [--timeout 300000]
 node skills/ima-skill/knowledge-base/scripts/count-knowledge-bases.cjs [--profile <name>]
+node skills/ima-skill/notes/scripts/note-images.cjs --note-id <id> (--file <path> | --content <text>) [--dry-run]   # 1.1.10: insert images into notes
+node skills/ima-skill/notes/scripts/note-images.cjs --url <local-image-path>   # get a temporary download_url for a local image
 ```
 
 ### Publisher CLI (run from `skills/nbder-ima-publisher/`)
@@ -116,21 +118,24 @@ python eval-viewer/generate_review.py <workspace>/iteration-N --skill-name <name
 
 - **UTF-8**: all notes write fields (`content`, `title`) for `import_doc`/`append_doc` must be validated as legal UTF-8 (irreversible garbling otherwise); file uploads must NOT be transcoded.
 - **PowerShell 5.1**: request Body must be converted to a UTF-8 byte array for every API call (5.1 silently converts to GBK).
-- **File upload gates**: `preflight-check.cjs` first (reject video / Bilibili / YouTube / `file://` immediately, never ask "still try?"); `title` MUST equal `file_name` with extension; `check_repeated_names` before `create_media` (no replace, only keep-both with `_YYYYMMDDHHmmss`); non-zero `cos-upload.cjs` exit → stop, never call `add_knowledge`.
-- notes vs knowledge-base routing: `append_doc` is a sensitive, irreversible operation — if the target note is not explicit, ask. Ambiguous "帮我记一下" must be clarified. Local image references must be filtered out of note content.
+- **File upload gates** (4 ordered rules in `knowledge-base/SKILL.md`): `preflight-check.cjs` first (reject video / Bilibili / YouTube / `file://`, over-size, or image whose MIME/signature mismatch immediately, never ask "still try?"); `title` MUST equal `file_name` with extension; `check_repeated_names` before `create_media` (no replace, only keep-both with `_YYYYMMDDHHmmss`); non-zero `cos-upload.cjs` exit → stop, never call `add_knowledge`; `add_knowledge` must also return `code=0`. Scripts are referenced via `$SKILL_DIR` and request bodies built with `jq -n`, not hand-interpolated JSON.
+- **`import_urls` requires `folder_id`**: pass `knowledge_base_id` for root; other folder-scoped APIs omit `folder_id` for root.
+- notes vs knowledge-base routing: `append_doc` is a sensitive, irreversible operation — if the target note is not explicit, ask. Ambiguous "帮我记一下" must be clarified.
+- **Note images (1.1.10)**: handled only by the notes module via `notes/scripts/note-images.cjs`, never through knowledge-base `create_media`/`add_knowledge`/`get_media_info`. Original file must be < 3 MiB, PNG/JPEG/WebP, with real-signature/MIME consistency; mixed Markdown is split into text+one-image batches, preflight all images before any `append_doc`, stop on first failed batch.
 - Never expose `knowledge_base_id` / `media_id` / `folder_id` / `note_id` to end users; note bodies are private in group chats.
 
 ## Docs map
 
 - `README.md` — install, credential setup (3 methods + multi-profile), verification, update.
-- `skills/ima-skill/SKILL.md` — routing, mandatory rules, credential priority, API template, error model, update check, detailed UTF-8 / PowerShell rules.
+- `skills/ima-skill/SKILL.md` — routing, 全局规则, credential priority, API template, error model, update check, detailed UTF-8 / PowerShell rules.
 - `skills/ima-skill/{notes,knowledge-base}/SKILL.md` + `references/api.md` — endpoint decision tables, enums, pagination, error codes.
 - `skills/nbder-ima-publisher/SKILL.md` — full publisher workflow, CLI, config, prompt templates, troubleshooting; `references/` for troubleshooting, error codes, KB configuration, workflow review; `CHANGELOG.md` for v2.x history.
 - `skills/nbder-skill-creator/SKILL.md` — eval/benchmark/description-optimization loop; `agents/*.md` for grader/comparator/analyzer; `references/schemas.md` for eval JSON schemas.
 
 ## Gotchas
 
-- `README.md` says version `1.1.9`; runtime source of truth is `skills/ima-skill/meta.json` (`1.1.9.1`).
-- Examples inside SKILL.md use an installed path (`.claude/skills/ima-skill/...`) and a shell function `ima_api`; in this repo call `node skills/ima-skill/ima_api.cjs <apiPath> <body> <options>` directly.
+- Current skill version is `1.1.10` — `skills/ima-skill/meta.json` is the runtime source of truth (`README.md` verification commands are kept in sync).
+- Examples inside SKILL.md use `$SKILL_DIR` (set in the API template) and a shell function `ima_api`; in this repo call `node skills/ima-skill/ima_api.cjs <apiPath> <body> <options>` directly.
+- This fork keeps local enhancements that upstream 1.1.10 dropped/never had: multi-profile credentials (INI/JSON `~/.config/ima/config`), `--debug` output, `compareVersions` semver update check, and `count-knowledge-bases.cjs`. After any future upgrade, re-run `node test-profiles.cjs` — it fails if `loadConfigProfiles` / debug output disappear.
 - Credentials are gitignored at the root (`config`, `client_id`, `api_key`, `*.config`) and publisher (`config.json`, `captured-qa-request*.json`, `instances/`, state/logs/articles). Never create or commit files containing real keys.
 - Update-check state lives at `~/.config/ima/last_update_check`; delete it or set `IMA_FORCE_UPDATE_CHECK=1` to re-trigger.

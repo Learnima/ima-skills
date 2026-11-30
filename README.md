@@ -7,7 +7,7 @@
 - 笔记 — 搜索、读取、创建、追加内容
 - 知识库 — 上传文件、收藏网页、搜索浏览内容
 
-**版本**：`ima-skill` 1.1.9
+**版本**：`ima-skill` 1.1.10
 
 ---
 
@@ -88,10 +88,10 @@ Set-Content -NoNewline "$HOME/.config/ima/api_key" "your_api_key"
 ### 4. 验证安装
 
 ```powershell
-node -e "const m=require(process.env.USERPROFILE+'/.jcode/skills/ima-skill/meta.json'); if(m.version!=='1.1.9') process.exit(1); console.log('ima-skill',m.version)"
+node -e "const m=require(process.env.USERPROFILE+'/.jcode/skills/ima-skill/meta.json'); if(m.version!=='1.1.10') process.exit(1); console.log('ima-skill',m.version)"
 ```
 
-预期输出：`ima-skill 1.1.9`
+预期输出：`ima-skill 1.1.10`
 
 ---
 
@@ -114,7 +114,7 @@ echo "your_api_key" > ~/.config/ima/api_key
 验证：
 
 ```bash
-node -e "const m=require(process.env.HOME+'/.jcode/skills/ima-skill/meta.json'); if(m.version!=='1.1.9') process.exit(1); console.log('ima-skill',m.version)"
+node -e "const m=require(process.env.HOME+'/.jcode/skills/ima-skill/meta.json'); if(m.version!=='1.1.10') process.exit(1); console.log('ima-skill',m.version)"
 ```
 
 ---
