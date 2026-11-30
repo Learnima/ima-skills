@@ -1,6 +1,81 @@
 # IMA知识库 API
 
-## ⚠️ 必读约束
+> 本文档是 IMA 知识库 OpenAPI 的完整参考。所有接口均为 HTTP POST + JSON，Base URL `https://ima.qq.com`。
+
+## 目录
+
+- [必读约束](#必读约束)
+- [快速决策表](#快速决策)
+- [数据结构](#数据结构)
+- [接口详情](#接口详情)
+  - [1. create_media — 创建媒体（获取 COS 上传凭证）](#1-创建媒体)
+  - [2. add_knowledge — 添加知识（文件/网页/笔记到知识库）](#2-添加知识)
+  - [3. get_knowledge_base — 获取知识库信息](#3-获取知识库信息)
+  - [4. get_knowledge_list — 浏览知识库内容](#4-浏览知识库内容)
+  - [5. search_knowledge — 搜索知识库内容](#5-搜索知识库内容)
+  - [6. search_knowledge_base — 搜索知识库列表](#6-搜索知识库列表)
+  - [7. get_addable_knowledge_base_list — 获取可添加的知识库列表](#7-获取可添加的知识库列表)
+  - [8. check_repeated_names — 检查文件名重复](#8-检查文件名重复)
+  - [9. import_urls — 导入 URL（网页/微信文章）](#9-导入-url)
+  - [10. get_media_info — 获取媒体信息（查看/导出原文）](#10-获取媒体信息)
+- [文件夹说明](#文件夹说明)
+- [Preflight Check（文件类型检测）](#preflight-check)
+- [URL Type Detection（URL 类型识别）](#url-type-detection)
+- [文件大小限制](#文件大小限制)
+- [响应格式](#响应格式)
+- [游标翻页使用规范](#游标翻页使用规范)
+- [错误码](#错误码)
+
+## 快速上手
+
+### 上传文件到知识库（3 步）
+
+```bash
+# 1. 创建媒体，获取 COS 上传凭证
+resp=$(node ima_api.cjs "openapi/wiki/v1/create_media" '{
+  "file_name": "report.pdf",
+  "file_size": 102400,
+  "content_type": "application/pdf",
+  "knowledge_base_id": "kb_xxx",
+  "file_ext": "pdf"
+}')
+media_id=$(echo "$resp" | jq -r '.data.media_id')
+
+# 2. 上传文件到 COS（用返回的 cos_credential，此处省略 COS 上传代码）
+
+# 3. 添加知识，关联文件
+node ima_api.cjs "openapi/wiki/v1/add_knowledge" "{
+  \"media_type\": 1,
+  \"media_id\": \"$media_id\",
+  \"title\": \"report.pdf\",
+  \"knowledge_base_id\": \"kb_xxx\",
+  \"file_info\": { \"cos_key\": \"...\", \"file_size\": 102400, \"file_name\": \"report.pdf\" }
+}"
+```
+
+### 添加网页到知识库（1 步）
+
+```bash
+node ima_api.cjs "openapi/wiki/v1/import_urls" '{
+  "knowledge_base_id": "kb_xxx",
+  "folder_id": "kb_xxx",
+  "urls": ["https://example.com/article"]
+}'
+```
+
+### 搜索知识库内容
+
+```bash
+node ima_api.cjs "openapi/wiki/v1/search_knowledge" '{
+  "query": "项目计划",
+  "cursor": "",
+  "knowledge_base_id": "kb_xxx"
+}'
+```
+
+---
+
+## 必读约束
 
 ### 🌐 服务信息
 
@@ -25,16 +100,16 @@
 
 | 用户意图                             | 接口                                                                   |
 | ------------------------------------ | ---------------------------------------------------------------------- |
-| 「上传文件到知识库」                 | `check_repeated_names` → `create_media` → COS Upload → `add_knowledge` |
+| 「上传文件到知识库」                 | [check_repeated_names](#8-检查文件名重复) → [create_media](#1-创建媒体) → COS Upload → [add_knowledge](#2-添加知识) |
 | 「上传文件到指定文件夹」             | 先定位文件夹 → 同上（传入 `folder_id`）                                |
-| 「添加网页/微信文章到知识库」        | `import_urls`                                                          |
-| 「获取知识库信息」                   | `get_knowledge_base`                                                   |
-| 「浏览知识库内容 / 浏览文件夹」      | `get_knowledge_list`（可传 `folder_id` 进入子文件夹）                  |
-| 「在知识库中搜索」                   | `search_knowledge`                                                     |
-| 「搜索知识库列表」                   | `search_knowledge_base`                                                |
-| 「获取可添加的知识库列表」           | `get_addable_knowledge_base_list`                                      |
-| 「检查文件名是否重复」               | `check_repeated_names`                                                 |
-| 「查看原文」「分析原文」「导出原文」 | `get_media_info`                                                       |
+| 「添加网页/微信文章到知识库」        | [import_urls](#9-导入-url)                                                          |
+| 「获取知识库信息」                   | [get_knowledge_base](#3-获取知识库信息)                                                   |
+| 「浏览知识库内容 / 浏览文件夹」      | [get_knowledge_list](#4-浏览知识库内容)（可传 `folder_id` 进入子文件夹）                  |
+| 「在知识库中搜索」                   | [search_knowledge](#5-搜索知识库内容)                                                     |
+| 「搜索知识库列表」                   | [search_knowledge_base](#6-搜索知识库列表)                                                |
+| 「获取可添加的知识库列表」           | [get_addable_knowledge_base_list](#7-获取可添加的知识库列表)                                           |
+| 「检查文件名是否重复」               | [check_repeated_names](#8-检查文件名重复)                                                 |
+| 「查看原文」「分析原文」「导出原文」 | [get_media_info](#10-获取媒体信息)                                                       |
 
 ---
 
@@ -596,3 +671,28 @@ node .claude/skills/ima-skill/knowledge-base/scripts/preflight-check.cjs --file 
 | 110020 | 安全打击     | 检查内容是否违规         |
 | 110021 | 请求频控     | 降低请求频率后重试       |
 | 110030 | 无权限       | 确认操作权限             |
+| 200002 | 鉴权失败     | 检查 Client ID / API Key 是否正确，或用 `--debug` 查看凭证来源 |
+
+### 错误处理流程
+
+```
+API 调用
+  │
+  ├─ 进程非 0 退出（stderr 有 JSON）→ 脚本执行错误
+  │   ├─ code=-100 → 程序错误（凭证缺失/参数非法/网络），msg 可直接展示给用户
+  │   └─ code=-200 → skill 需更新，按 stdout 中 instruction 引导用户更新
+  │
+  └─ 进程正常退出（stdout 有 JSON）→ 业务响应
+      ├─ code=0    → 成功，从 data 提取字段
+      └─ code≠0    → 业务错误，直接将 msg 展示给用户
+```
+
+### 常见问题
+
+| 问题 | 原因 | 解决方案 |
+|---|---|---|
+| `skill auth failed` (200002) | 凭证无效或过期 | 用 `--debug` 查看凭证来源；重新获取 Client ID/API Key |
+| `参数非法` (110001) | 请求体字段缺失或类型错误 | 对照接口文档检查请求参数 |
+| `请求频控` (110021) | 短时间大量请求 | 降低请求频率，间隔 1 秒重试 |
+| `无权限` (110030) | 知识库 ID 无权访问 | 确认 knowledge_base_id 属于当前账号 |
+| 上传文件中文乱码 | PowerShell 5.1 编码问题 | 见 SKILL.md 的 PowerShell 5.1 环境检测章节 |

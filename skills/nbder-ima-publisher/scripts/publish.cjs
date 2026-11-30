@@ -340,6 +340,9 @@ async function generateArticle(topic, aiConfig, systemPrompt) {
     try {
       const result = await generateArticleStream(url, payload, aiConfig, idleTimeoutMs);
       if (result && result.rateLimited) {
+        if (attempt === 2) {
+          throw new Error('API 持续限流(429)，重试 3 次后仍失败');
+        }
         const wait = 10 * (attempt + 1);
         log(`API 限流(429)，等待 ${wait}s 后重试...`, 'WARN', 'AI');
         await new Promise(r => setTimeout(r, wait * 1000));
@@ -476,11 +479,15 @@ async function publishViaOpenapi(title, content, kbId, kbName, openapiConfig) {
 }
 
 async function listKnowledgeBases(client) {
-  const list = await client.getKnowledgeBaseList({ type: 1004, pageSize: 50 });
+  const list = await client.getAllKnowledgeBases({ type: 1003 });
   if (list.length > 0) {
     console.log('\n=== 你的知识号列表 ===\n');
     list.forEach((kb, i) => {
-      console.log(`  [${i}] ${kb.name} (id=${kb.id}, 订阅=${kb.member_count}, 文档=${kb.doc_count})`);
+      const id = kb.id || kb.basic_info?.knowledge_base_id || '';
+      const name = kb.basic_info?.name || '(未命名)';
+      const memberCount = kb.statistics?.member_count ?? 0;
+      const docCount = kb.statistics?.doc_count ?? kb.statistics?.knowledge_count ?? 0;
+      console.log(`  [${i}] ${name} (id=${id}, 订阅=${memberCount}, 文档=${docCount})`);
     });
     console.log(`\n共 ${list.length} 个知识号`);
     console.log('\n将 kb_id 填入 topics.json 的 knowledgeBases[].kbId 中。');

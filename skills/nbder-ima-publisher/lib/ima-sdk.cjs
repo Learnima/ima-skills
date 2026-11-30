@@ -719,14 +719,29 @@ class ImaClient {
 
   /**
    * 通用 IMA API 调用（非 SSE，JSON 请求/响应）
+   *
+   * 路径规则：
+   *   - 完整 URL（以 http 开头）→ 直接用
+   *   - 以 'openapi/' 开头 → 走 OpenAPI 域 https://ima.qq.com/openapi/...
+   *     （OpenAPI 域需要 ima-openapi-clientid/apikey header 鉴权，cookie 调不通）
+   *   - 其它路径 → 走 cookie 鉴权域 https://ima.qq.com/cgi-bin/...
+   *
    * @param {string} path - 接口路径（如 'knowledge_tab_reader/get_knowledge_base_list' 或 'openapi/wiki/v1/get_knowledge_base_list'）
    * @param {Object} params - 请求体
    * @returns {Object} 解析后的 JSON 响应
    */
   async _callApi(path, params = {}) {
     const headers = { ...this.headers, Accept: 'application/json' };
-    const baseUrl = 'https://ima.qq.com/cgi-bin';
-    const url = path.startsWith('http') ? path : `${baseUrl}/${path}`;
+    let url;
+    if (path.startsWith('http')) {
+      url = path;
+    } else if (path.startsWith('openapi/')) {
+      // OpenAPI 域：路径本身就是 openapi/...，拼到根域名下
+      url = `https://ima.qq.com/${path}`;
+    } else {
+      // cookie 鉴权域
+      url = `https://ima.qq.com/cgi-bin/${path}`;
+    }
 
     const resp = await fetch(url, {
       method: 'POST',
@@ -748,19 +763,47 @@ class ImaClient {
   }
 
   /**
-   * 获取知识库列表（含知识号 type=1004）
-   * @param {Object} opts - { type, pageSize, pageIndex }
-   *   - type: 1=个人, 2=团队, 1004=订阅知识库(知识号)
-   * @returns {Array} 知识库列表
+   * 获取知识库列表（单页，cursor 分页）
+   *
+   * 请求/响应结构来自前端逆向并经 scripts/count-kb.cjs 实测验证：
+   *   请求体 { params: [{ type, cursor, limit }] }
+   *   响应   { results: [{ knowledge_base_list, is_end, next_cursor }] }
+   *
+   * @param {Object} opts - { type, cursor, limit }
+   *   - type: 1001=我的, 1002=共享给我的, 1003=已订阅知识号, 3=付费订阅/旧版加入
+   * @returns {{ list: Array, isEnd: boolean, nextCursor: string }}
    */
   async getKnowledgeBaseList(opts = {}) {
-    const { type = 0, pageSize = 50, pageIndex = 1 } = opts;
-    const result = await this._callApi('openapi/wiki/v1/get_knowledge_base_list', {
-      type,
-      page_size: pageSize,
-      page_index: pageIndex,
+    const { type = 1003, cursor = '', limit = 50 } = opts;
+    const result = await this._callApi('knowledge_tab_reader/get_knowledge_base_list', {
+      params: [{ type, cursor, limit }],
     });
-    return result.data?.list || result.list || [];
+    const page = result.results?.[0] || {};
+    return {
+      list: page.knowledge_base_list || [],
+      isEnd: page.is_end === true,
+      nextCursor: page.next_cursor || '',
+    };
+  }
+
+  /**
+   * 获取指定 type 的全部知识库（自动翻完所有页）
+   * @param {Object} opts - { type, limit, maxPages }
+   * @returns {Array} 知识库列表
+   */
+  async getAllKnowledgeBases(opts = {}) {
+    const { type = 1003, limit = 50, maxPages = 100 } = opts;
+    const all = [];
+    let cursor = '';
+
+    for (let page = 0; page < maxPages; page++) {
+      const { list, isEnd, nextCursor } = await this.getKnowledgeBaseList({ type, cursor, limit });
+      all.push(...list);
+      if (isEnd || list.length === 0 || !nextCursor) break;
+      cursor = nextCursor;
+    }
+
+    return all;
   }
 
   /**

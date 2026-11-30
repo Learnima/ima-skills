@@ -86,7 +86,7 @@ class ImaScheduler {
     return new Date(Date.now() + this.msUntilNextRun()).toISOString();
   }
 
-  async runOnce() {
+  async runOnce({ dryRun = false } = {}) {
     if (this.running) {
       log('发文任务正在执行中，跳过', 'WARN', 'RUN');
       return { skipped: true };
@@ -96,17 +96,18 @@ class ImaScheduler {
     const runId = this.runCount;
     const startTime = new Date();
 
-    log(`====== 发文任务 #${runId} 开始 ======`, 'INFO', 'RUN');
+    log(`====== 发文任务 #${runId} 开始${dryRun ? '（dry-run 预览，不实际发布）' : ''} ======`, 'INFO', 'RUN');
     log(`开始时间: ${startTime.toISOString()}`, 'INFO', 'RUN');
 
     return new Promise((resolve) => {
-      const child = spawn('node', [PUBLISH_SCRIPT], {
+      const childArgs = dryRun ? [PUBLISH_SCRIPT, '--dry-run'] : [PUBLISH_SCRIPT];
+      const child = spawn('node', childArgs, {
         cwd: SKILL_DIR,
         stdio: 'inherit',
         env: { ...process.env },
       });
 
-      const result = { runId, startTime: startTime.toISOString() };
+      const result = { runId, startTime: startTime.toISOString(), dryRun };
       log(`子进程已启动, PID=${child.pid}`, 'DEBUG', 'RUN');
 
       child.on('close', (code, signal) => {
@@ -228,11 +229,12 @@ class ImaScheduler {
 function main() {
   const args = process.argv.slice(2);
   const opts = { time: '10:00' };
-  let once = false, showStatus = false;
+  let once = false, showStatus = false, dryRun = false;
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--time' && args[i + 1]) opts.time = args[++i];
     else if (args[i] === '--once') once = true;
+    else if (args[i] === '--dry-run') dryRun = true;
     else if (args[i] === '--status') showStatus = true;
     else if (args[i] === '--verbose' || args[i] === '-v') log.setVerbose(true);
     else if (args[i] === '-h' || args[i] === '--help') {
@@ -244,6 +246,7 @@ function main() {
 选项:
   --time <HH:MM>    每天执行时间（默认 10:00）
   --once            立即执行一次后退出
+  --dry-run         配合 --once：预览不实际发布
   --status          查看调度状态
   --verbose, -v     DEBUG 日志
   -h, --help        显示帮助
@@ -258,7 +261,7 @@ Windows 任务计划程序:
   const scheduler = new ImaScheduler(opts);
 
   if (showStatus) { scheduler.status(); return; }
-  if (once) { scheduler.runOnce().then(r => process.exit(r.success ? 0 : 1)); return; }
+  if (once) { scheduler.runOnce({ dryRun }).then(r => process.exit(r.success ? 0 : 1)); return; }
 
   scheduler.start();
 

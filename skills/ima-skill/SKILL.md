@@ -82,14 +82,114 @@ Unified IMA OpenAPI skill. Currently supports: **notes**, **knowledge-base**.
 
 ## Credential Check
 
-!`test -f ~/.config/ima/client_id && test -f ~/.config/ima/api_key && echo "✅ Credentials configured" || echo "⚠️ NO CREDENTIALS — setup required before any API call"`
+!`test -f ~/.config/ima/config && echo "✅ config file found" || (test -f ~/.config/ima/client_id && test -f ~/.config/ima/api_key && echo "✅ Credentials configured (legacy)" || echo "⚠️ NO CREDENTIALS — setup required before any API call")`
 
 **If ⚠️ NO CREDENTIALS:** Guide the user through setup BEFORE attempting any API call:
 
 1. 打开 https://ima.qq.com/agent-interface 获取 **Client ID** 和 **API Key**
-2. 存储凭证（二选一）：
+2. 存储凭证（三种方式，按需选择）：
 
-**方式 A — 配置文件（推荐）：**
+**方式 A — 多凭证配置文件（推荐，支持多套账号）：**
+
+在 `~/.config/ima/config` 创建配置文件，类似 git 的 `~/.gitconfig`。每个 section 用**账号名**命名（不要用 work/personal 这种泛化分类，直接用能识别账号的名称）：
+
+```ini
+# ~/.config/ima/config
+
+[default]
+client_id = your_default_client_id
+api_key = your_default_api_key
+
+[zhangsan]
+client_id = zhangsan_client_id
+api_key = zhangsan_api_key
+
+[company]
+client_id = company_client_id
+api_key = company_api_key
+```
+
+也支持 JSON 格式：
+
+```json
+{
+  "default": { "client_id": "...", "api_key": "..." },
+  "zhangsan": { "client_id": "...", "api_key": "..." },
+  "company": { "client_id": "...", "api_key": "..." }
+}
+```
+
+### 如何召唤指定账号的凭证
+
+有三种方式指定使用哪个账号，按场景选择：
+
+**方式 1 — 命令行 options（单次调用）**
+
+```bash
+# 使用 zhangsan 账号
+node ima_api.cjs "openapi/list_docs" '{"limit":10}' '{"profile":"zhangsan"}'
+
+# 使用 company 账号
+node ima_api.cjs "openapi/list_docs" '{"limit":10}' '{"profile":"company"}'
+```
+
+**方式 2 — 环境变量（当前会话）**
+
+```bash
+# 切换到 zhangsan 账号，后续所有调用都用这个账号
+export IMA_PROFILE=zhangsan
+node ima_api.cjs "openapi/list_docs" '{"limit":10}' '{}'
+
+# 切换到 company 账号
+export IMA_PROFILE=company
+node ima_api.cjs "openapi/list_docs" '{"limit":10}' '{}'
+
+# 恢复默认账号
+unset IMA_PROFILE
+```
+
+**方式 3 — 不指定（使用 default）**
+
+```bash
+# 不传 profile，不设环境变量 → 自动使用 [default] 段
+node ima_api.cjs "openapi/list_docs" '{"limit":10}' '{}'
+```
+
+### 调试凭证来源
+
+不确定当前用的是哪个账号时，加 `--debug` 查看：
+
+```bash
+node ima_api.cjs "openapi/list_docs" '{"limit":10}' '{}' --debug
+```
+
+输出示例：
+```
+--- 凭证调试信息 ---
+来源: config 文件 profile "zhangsan"（ini 格式）
+优先级: 第 3 级（共 5 级，1=最高）
+Profile: zhangsan
+--------------------
+```
+
+### 与智能体对话切换账号
+
+安装技能后，直接对智能体说：
+
+- 「用 zhangsan 账号搜索笔记」
+- 「切换到 company 账号，上传这个文件到知识库」
+- 「用默认账号列出知识库」
+
+智能体会通过 `{"profile":"zhangsan"}` 或设置 `IMA_PROFILE` 环境变量来切换。
+
+**方式 B — 环境变量（单套凭证）：**
+
+```bash
+export IMA_OPENAPI_CLIENTID="your_client_id"
+export IMA_OPENAPI_APIKEY="your_api_key"
+```
+
+**方式 C — 旧式单独文件（单套凭证，向后兼容）：**
 
 ```bash
 mkdir -p ~/.config/ima
@@ -97,14 +197,17 @@ echo "your_client_id" > ~/.config/ima/client_id
 echo "your_api_key" > ~/.config/ima/api_key
 ```
 
-**方式 B — 环境变量：**
+### 凭证优先级
 
-```bash
-export IMA_OPENAPI_CLIENTID="your_client_id"
-export IMA_OPENAPI_APIKEY="your_api_key"
-```
+从高到低依次尝试：
 
-Agent 会按优先级依次尝试：环境变量 → 配置文件。缺少凭证时，`node ima_api.cjs ...` 会以程序错误退出（`code: -100`），并在 stderr 输出对应 `msg`。
+1. **显式传入** — `options.clientId` + `options.apiKey`
+2. **环境变量** — `IMA_OPENAPI_CLIENTID` / `IMA_OPENAPI_APIKEY`
+3. **config 文件指定 profile** — `options.profile` 或 `IMA_PROFILE` 环境变量 → config 文件中对应段
+4. **config 文件 default 段** — 未指定 profile 时使用 `[default]`
+5. **旧式文件** — `~/.config/ima/client_id` + `~/.config/ima/api_key`
+
+缺少凭证时，`node ima_api.cjs ...` 会以程序错误退出（`code: -100`），并在 stderr 输出对应 `msg`。
 
 > **Security note:** Credentials are only sent as HTTP headers to `ima.qq.com` and never to any other domain, file, or log.
 > **Runtime dependencies:** Check `meta.json` → `required_binaries`
