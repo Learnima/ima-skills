@@ -1,0 +1,9 @@
+# 凭证文件（绝不能提交）
+*.config
+config
+client_id
+api_key
+
+# 临时/测试产物
+*.zip
+gitbutler/

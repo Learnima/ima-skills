@@ -1,0 +1,16 @@
+{
+  "name": "nbder-ima-skill",
+  "based_on": "腾讯官方 ima-skills 1.1.10（二次开发，接口与凭证兼容）",
+  "version": "1.1.10",
+  "update_check": {
+    "enabled": false,
+    "reason": "本技能是独立分发的 fork；官方版本更新检查会把用户引导去安装官方包。更新走本仓库 git pull。"
+  },
+  "required_binaries": [
+    {
+      "name": "node",
+      "min_version": "18.0.0",
+      "reason": "Runs .cjs scripts (preflight-check.cjs, cos-upload.cjs, note-images.cjs) and inline node -e calls for JSON parsing"
+    }
+  ]
+}

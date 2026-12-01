@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "required_binaries": [
+    {
+      "name": "node",
+      "min_version": "18.0.0",
+      "reason": "Runs .cjs scripts (audit.cjs, summary.cjs, note-to-kb.cjs) and provides global fetch via ima_api.cjs"
+    }
+  ],
+  "depends_on": [
+    {
+      "skill": "nbder-ima-skill",
+      "min_version": "1.1.9",
+      "reason": "lib/ima-client.cjs require()s ima_api.cjs and reuses its credentials, multi-profile config and --debug. Standalone fork — no need to install the official ima-skills; an old ima-skill directory is accepted only as a transition fallback.",
+      "legacy_fallback": "ima-skill"
+    },
+    {
+      "skill": "nbder-ima-publisher",
+      "optional": true,
+      "reason": "audit.cjs --publisher and summary.cjs read publisher/topics.json and publisher/publisher-state.json; not needed for --kb/--kb-name/--note-id flows"
+    }
+  ]
+}
