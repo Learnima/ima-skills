@@ -9,9 +9,10 @@
   ],
   "depends_on": [
     {
-      "skill": "ima-skill",
+      "skill": "nbder-ima-skill",
       "min_version": "1.1.9",
-      "reason": "lib/ima-client.cjs require()s ima_api.cjs and reuses its credentials, multi-profile config, --debug and daily update check"
+      "reason": "lib/ima-client.cjs require()s ima_api.cjs and reuses its credentials, multi-profile config and --debug. Standalone fork — no need to install the official ima-skills; an old ima-skill directory is accepted only as a transition fallback.",
+      "legacy_fallback": "ima-skill"
     },
     {
       "skill": "nbder-ima-publisher",

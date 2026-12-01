@@ -37,7 +37,7 @@ const HELP = `笔记挂库：新建笔记并关联到知识库，或把已有笔
   --title <text>       正文缺 H1 时的标题；正文已有 H1 则以正文为准
   --no-attach          只建笔记，不挂库
   --dry-run            只校验与解析，不写入
-  --profile <name>     ima-skill 的凭证 profile
+  --profile <name>     nbder-ima-skill 的凭证 profile
   --json               stdout 输出 JSON（默认即 JSON）
   --debug
   --help

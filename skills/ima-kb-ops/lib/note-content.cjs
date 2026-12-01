@@ -2,7 +2,7 @@
 /**
  * 笔记内容准备（纯函数）：UTF-8 强校验、H1 标题归一、add_knowledge 标题提取。
  *
- * 背景：ima-skill 1.1.10 的 import_doc 没有 title 字段（ImportNoteReq 只有 content / content_format /
+ * 背景：nbder-ima-skill（基于官方 1.1.10）的 import_doc 没有 title 字段（ImportNoteReq 只有 content / content_format /
  * folder_id / folder_name），标题来自正文第一个 `# ` 行。很多调用方（包括 nbder-ima-publisher）
  * 习惯传 title，结果被服务端静默忽略。这里统一在写入前保证正文有 H1。
  */
@@ -17,13 +17,13 @@ function toError(message) {
   return e;
 }
 
-/** 严格 UTF-8 解码：非法字节直接抛错（ima-skill 的强制要求，乱码不可逆）。 */
+/** 严格 UTF-8 解码：非法字节直接抛错（nbder-ima-skill 的强制要求，乱码不可逆）。 */
 function decodeUtf8Strict(buffer) {
   let text;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
   } catch {
-    throw toError('内容不是合法 UTF-8（ima-skill 要求笔记写入前必须校验，乱码不可逆）。请先转码再试。');
+    throw toError('内容不是合法 UTF-8（nbder-ima-skill 要求笔记写入前必须校验，乱码不可逆）。请先转码再试。');
   }
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   if (text.includes('\uFFFD')) {

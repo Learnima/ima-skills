@@ -8,7 +8,7 @@
  * 于是出现"真实调用能成功、前置检查却拒绝"的矛盾。这里改为直接复用它的解析。
  *
  * 优先级：显式凭证 → 环境变量 → require(scriptPath).loadCredentials()
- * （ima-skill ≥ 1.1.10 导出）→ 旧版脚本未导出时退化为文件存在性检查。
+ * （nbder-ima-skill ≥ 1.1.10 导出）→ 旧版脚本未导出时退化为文件存在性检查。
  */
 
 const fs = require('fs');
@@ -41,7 +41,7 @@ function hasResolvableCredentials({ clientId, apiKey, scriptPath, env = process.
     if (typeof mod.loadCredentials === 'function') {
       try {
         const cred = mod.loadCredentials({});
-        return { ok: true, source: (cred && cred.source && cred.source.description) || 'ima-skill 配置' };
+        return { ok: true, source: (cred && cred.source && cred.source.description) || 'nbder-ima-skill 配置' };
       } catch (err) {
         return { ok: false, source: 'none', reason: (err && err.msg) || err.message || 'ima_api.cjs 未找到凭证' };
       }
@@ -58,7 +58,7 @@ function hasResolvableCredentials({ clientId, apiKey, scriptPath, env = process.
   return {
     ok: false,
     source: 'none',
-    reason: '未找到 IMA 凭证：请在 config.json 的 publisher.openapi 填入 clientId/apiKey，或设置环境变量，或按 ima-skill 说明创建 ~/.config/ima/config',
+    reason: '未找到 IMA 凭证：请在 config.json 的 publisher.openapi 填入 clientId/apiKey，或设置环境变量，或按 nbder-ima-skill 说明创建 ~/.config/ima/config',
   };
 }
 

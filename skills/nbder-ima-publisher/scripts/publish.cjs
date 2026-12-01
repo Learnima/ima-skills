@@ -49,7 +49,7 @@ function loadConfig(configPath) {
       // OpenAPI 凭证：留空则走环境变量 IMA_OPENAPI_CLIENTID / IMA_OPENAPI_APIKEY
       clientId: '',
       apiKey: '',
-      // ima_api.cjs 路径（默认指向同级 ima-skill 安装目录）
+      // ima_api.cjs 路径（默认指向安装好的 nbder-ima-skill）
       scriptPath: '',
     },
     kbMap: {},
@@ -114,10 +114,13 @@ function loadConfig(configPath) {
   // 环境变量兜底
   if (!merged.openapi.clientId) merged.openapi.clientId = process.env.IMA_OPENAPI_CLIENTID || '';
   if (!merged.openapi.apiKey) merged.openapi.apiKey = process.env.IMA_OPENAPI_APIKEY || '';
-  // ima_api.cjs 默认路径：ima-skill 安装目录
+  // ima_api.cjs 默认路径：优先 nbder-ima-skill，旧 ima-skill 仅作过渡回退
   if (!merged.openapi.scriptPath) {
-    const defaultScript = path.join(os.homedir(), '.trae-cn', 'skills', 'ima-skill', 'ima_api.cjs');
-    merged.openapi.scriptPath = fs.existsSync(defaultScript) ? defaultScript : '';
+    const candidates = [
+      path.join(os.homedir(), '.trae-cn', 'skills', 'nbder-ima-skill', 'ima_api.cjs'),
+      path.join(os.homedir(), '.trae-cn', 'skills', 'ima-skill', 'ima_api.cjs'),
+    ];
+    merged.openapi.scriptPath = candidates.find((p) => fs.existsSync(p)) || '';
   }
 
   return merged;
@@ -527,7 +530,7 @@ function preFlightChecks(config, units) {
       if (!config.openapi.scriptPath || !fs.existsSync(config.openapi.scriptPath)) {
         errors.push(`知识库「${u.kbName}」publishMode=${mode}，但 ima_api.cjs 未找到: ${config.openapi.scriptPath || '(未配置)'}`);
       } else {
-        // 凭证判断与真实调用同一套解析（显式 → 环境变量 → ima-skill 的 ~/.config/ima/config → 旧式文件），
+        // 凭证判断与真实调用同一套解析（显式 → 环境变量 → nbder-ima-skill 的 ~/.config/ima/config → 旧式文件），
         // 不再要求必须写进 config.json
         const cred = hasResolvableCredentials({
           clientId: config.openapi.clientId,

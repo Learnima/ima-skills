@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ima-skill 多凭证配置测试脚本
+ * nbder-ima-skill 多凭证配置测试脚本
  *
  * 验证 profile 命名规范和凭证加载优先级。
  * 一键运行：node test-profiles.cjs
@@ -15,7 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const SKILL_DIR = path.join(__dirname, 'skills', 'ima-skill');
+const SKILL_DIR = path.join(__dirname, 'skills', 'nbder-ima-skill');
 const API_SCRIPT = path.join(SKILL_DIR, 'ima_api.cjs');
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'ima');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config');
@@ -117,7 +117,7 @@ function writeLegacyFiles(clientId, apiKey) {
 
 // ==================== 测试开始 ====================
 
-console.log('\n========== ima-skill 多凭证配置测试 ==========\n');
+console.log('\n========== nbder-ima-skill 多凭证配置测试 ==========\n');
 
 const backups = backup();
 

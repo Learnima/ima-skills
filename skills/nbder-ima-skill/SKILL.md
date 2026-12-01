@@ -1,7 +1,7 @@
 ---
-name: ima-skill
+name: nbder-ima-skill
 description: |
-  统一的 IMA OpenAPI 技能，支持笔记管理和知识库操作。
+  基于腾讯官方 ima-skills 二次开发的 IMA OpenAPI 技能，可独立安装，无需另装官方包。支持笔记管理和知识库操作。
   当用户提到知识库、资料库、笔记、备忘录、记事，或者想要上传文件、添加网页到知识库、
   搜索知识库内容、搜索/浏览/创建/编辑笔记时，使用此 skill。
   即使用户没有明确说"知识库"或"笔记"，只要意图涉及文件上传到知识库、网页收藏、
@@ -29,7 +29,9 @@ metadata:
       - '*.myqcloud.com'
 ---
 
-# ima-skill
+# nbder-ima-skill
+
+基于腾讯官方 `ima-skills` 的二次开发版本：凭证、接口路径与目录结构保持兼容，**客户端只需安装本技能，不必再安装官方包**。更新走本仓库 `git pull` 后复制整个目录；`meta.json` 已关闭"跟随官方 skill 版本自动更新"，避免把用户引导回官方包。
 
 Unified IMA OpenAPI skill. Currently supports: **notes**, **knowledge-base**.
 

@@ -4,11 +4,11 @@ description: |
   IMA 知识库运营工具箱：只读巡检（重复条目、弱标题、空简介、空文件夹、失效的知识库 ID）+ 知识号运营摘要（发文节奏、选题池进度、停更告警）+ 笔记挂库。
   当用户说「巡检知识库」「查知识库重复内容」「找弱标题」「知识号运营周报」「知识库最近怎么样」「停更多久了」「把这篇笔记挂到知识库」「笔记转知识」「把这段内容整理成笔记发到知识号」时触发；
   publisher 报 220004、openapi 模式发不出去、topics.json 的 kbId 失效时也用它排查。
-  不适用于：基础的笔记/知识库读写与文件上传（用 ima-skill）、每日自动发文（用 nbder-ima-publisher）。
+  不适用于：基础的笔记/知识库读写与文件上传（用 nbder-ima-skill）、每日自动发文（用 nbder-ima-publisher）。
 metadata:
   openclaw:
     emoji: '🧭'
-    requires: { skills: ['ima-skill'] }
+    requires: { skills: ['nbder-ima-skill'] }
     primaryEnv: 'IMA_OPENAPI_CLIENTID'
   trigger_keywords:
     - 知识库巡检
@@ -25,10 +25,10 @@ metadata:
 
 # ima-kb-ops
 
-一句话：**给 IMA 知识库做"体检 + 运营看板 + 笔记入库"的命令行工具，建立在 ima-skill 之上，不重复实现任何鉴权与 API。**
+一句话：**给 IMA 知识库做"体检 + 运营看板 + 笔记入库"的命令行工具，建立在 nbder-ima-skill 之上，不重复实现任何鉴权与 API。**
 
 ```
-ima-skill（基础：凭证 / ima_api.cjs / notes / knowledge-base）
+nbder-ima-skill（基础：凭证 / ima_api.cjs / notes / knowledge-base；独立安装，无需官方包）
     └── ima-kb-ops（本技能）
           ├── scripts/audit.cjs       只读：巡检 → JSON + Markdown
           ├── scripts/summary.cjs     只读：运营摘要 → JSON + Markdown
@@ -38,9 +38,9 @@ ima-skill（基础：凭证 / ima_api.cjs / notes / knowledge-base）
 
 ## 前置条件
 
-1. 已安装 **ima-skill** 并配好凭证（环境变量 / `~/.config/ima/config` 多 profile / 旧式文件均可）。本技能 `require()` 它的 `ima_api.cjs`，凭证、`--profile`、`--debug`、每日更新检查全部沿用。
+1. 已安装 **nbder-ima-skill**（无需再装腾讯官方的 `ima-skills`）并配好凭证（环境变量 / `~/.config/ima/config` 多 profile / 旧式文件均可）。本技能 `require()` 它的 `ima_api.cjs`，凭证、`--profile`、`--debug` 全部沿用。
 2. Node.js ≥ 18。
-3. 定位 `ima_api.cjs` 的顺序：`IMA_API_SCRIPT` → `IMA_SKILL_DIR` → `~/.jcode|.claude|.trae-cn|.codex|opencode/skills/ima-skill` → 仓库内同级 `../ima-skill` → cwd。找不到时错误信息会列出所有尝试过的路径。
+3. 定位 `ima_api.cjs` 的顺序：`IMA_API_SCRIPT` → `IMA_SKILL_DIR` → `~/{.jcode,.claude,.trae-cn,.codex,opencode}/skills/nbder-ima-skill` → 仓库内同级 `../nbder-ima-skill` → cwd。旧目录名 `ima-skill` 仅在过渡期作为回退，新安装一律用新名字。找不到时错误信息会列出所有尝试过的路径。
 4. 巡检 publisher 的知识库、或生成运营摘要时，需要同级有 `nbder-ima-publisher/`（或用 `IMA_PUBLISHER_DIR` 指定目录）。只用 `--kb` / `--kb-name` / `--note-id` 时不依赖它。
 
 ## 模块决策表
@@ -56,7 +56,7 @@ ima-skill（基础：凭证 / ima_api.cjs / notes / knowledge-base）
 
 | 用户说的 | 实际要做 | 不要 |
 | --- | --- | --- |
-| "把这篇文章发到知识号" | `note-to-kb.cjs`（建笔记 + 挂库） | 不要用 ima-skill 的 `import_urls`（那是收藏网页） |
+| "把这篇文章发到知识号" | `note-to-kb.cjs`（建笔记 + 挂库） | 不要用 nbder-ima-skill 的 `import_urls`（那是收藏网页） |
 | "每天自动发一篇" | 交给 `nbder-ima-publisher` | 本技能不负责定时 |
 | "知识库有多少重复" | `audit.cjs`，结果只给建议 | 不要自动删除/合并任何条目 |
 | "帮我巡检所有知识库" | 先问是 publisher 里的还是账号下全部（`--all`）；账号有几百个库时 `--all` 要配合 `--max-kb` | 不要默认全量扫描 |
@@ -126,7 +126,7 @@ node scripts/note-to-kb.cjs --file draft.md --kb-name "xx" --dry-run
 - **先校验再写入**：目标知识库先经服务端校验；`--kb` 传了旧格式 ID 会直接报 220004 并给出 `--kb-name` 建议，不会出现"笔记建好了却挂不上库"。
 - 若建笔记成功、挂库失败，错误信息会带上 `note_id` 和可直接重试的命令，用 `--note-id` 重试即可，**不要重新建笔记**。
 - `import_doc` 没有 `title` 字段，标题取自正文 H1；正文缺 H1 时自动前置 `# <title>`，正文已有 H1 则以正文为准。
-- 文件来源做严格 UTF-8 校验（非法字节直接拒绝），对齐 ima-skill 的强制要求。
+- 文件来源做严格 UTF-8 校验（非法字节直接拒绝），对齐 nbder-ima-skill 的强制要求。
 
 面向用户汇报时只说「已挂到知识库「XX」」，不要展示 `note_id` / `media_id` / `knowledge_base_id`。
 
@@ -137,7 +137,7 @@ node scripts/note-to-kb.cjs --file draft.md --kb-name "xx" --dry-run
 - 退出码：0 正常；1 运行错误；2 仅 `audit.cjs --fail-on` 达阈值。
 - 错误统一是 stderr 上一行 `{"code":-100|220004|...,"msg":"..."}`，`msg` 可直接展示给用户。
 
-## 注意事项（2026-12 实测；本仓库的 ima-skill fork 已把同样内容写进 `knowledge-base/references/api.md` 的「实测补充」，上游官方文档可能仍滞后）
+## 注意事项（2026-12 实测；nbder-ima-skill 已把同样内容写进 `knowledge-base/references/api.md` 的「实测补充」，上游官方文档可能仍滞后）
 
 - **知识库 ID 现为 `ima_kb_XXXXXXXX`**。旧 base64 式 ID 返回 `code=220004`。publisher 的 `topics.json` 若还是旧 ID，`openapi` 模式会失败——这是"发不出去"的第一嫌疑。
 - `search_knowledge_base` 返回的是 `kb_id` / `kb_name`（不是文档的 `id` / `name`），并带 `content_count` / `member_count` / `description`。

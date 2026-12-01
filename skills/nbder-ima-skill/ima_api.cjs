@@ -188,17 +188,20 @@ function debugCredentials(credSource) {
   process.stderr.write(lines.join('\n') + '\n');
 }
 
+function loadSkillMeta(options = {}) {
+  if (options.skillMeta) return options.skillMeta;
+  const metaPath = path.join(__dirname, 'meta.json');
+  try {
+    return JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
 function loadSkillVersion(options = {}) {
   if (options.skillVersion) return options.skillVersion;
   if (process.env.IMA_SKILL_VERSION) return process.env.IMA_SKILL_VERSION;
-
-  const metaPath = path.join(__dirname, 'meta.json');
-  try {
-    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
-    return meta.version || 'unknown';
-  } catch {
-    return 'unknown';
-  }
+  return loadSkillMeta(options).version || 'unknown';
 }
 
 async function postJson(apiPath, body, requestOptions) {
@@ -245,6 +248,11 @@ function compareVersions(left, right) {
 
 async function checkSkillUpdateIfNeeded(requestOptions) {
   const { forceCheck, skillVersion, lastCheckFile } = requestOptions;
+
+  // 独立分发的 fork 不跟随官方版本检查：官方的 instruction 会把用户引导去安装官方包。
+  // IMA_FORCE_UPDATE_CHECK=1 仍可显式强制检查。
+  const meta = loadSkillMeta(requestOptions);
+  if (!forceCheck && meta.update_check && meta.update_check.enabled === false) return;
 
   const today = readToday();
   const checkedDay = readFileSafe(lastCheckFile);

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * ima-kb-ops 共享客户端：定位 ima-skill 的 ima_api.cjs，封装调用与游标分页。
+ * ima-kb-ops 共享客户端：定位 nbder-ima-skill 的 ima_api.cjs，封装调用与游标分页。
  *
- * 本文件不实现鉴权。凭证、多 profile、--debug、每日更新检查全部复用 ima-skill。
+ * 本文件不实现鉴权。凭证、多 profile、--debug 全部复用 nbder-ima-skill（基于官方二次开发，可独立安装）。
+ * 旧目录名 ima-skill 仅作为过渡期回退保留；新安装一律用 nbder-ima-skill。
  * 所有函数都通过 ctx 注入依赖（imaApi / sleep / log），便于离线测试。
  *
- * 响应形状以 2026-12 实测为准（ima-skill 1.1.10 文档有三处滞后）：
+ * 响应形状以 2026-12 实测为准（官方 1.1.10 文档有三处滞后，nbder fork 已补）：
  *   - knowledge_base_id 现为 `ima_kb_XXXXXXXX`；旧的 base64 式 ID 返回 code=220004
  *   - search_knowledge_base 条目是 { kb_id, kb_name, content_count, member_count, ... }，不是 { id, name }
  *   - get_knowledge_list 里文件夹没有 folder_id 键，而是 media_type=99、media_id=folder_xxx；
@@ -29,11 +30,11 @@ const KB_INFO_BATCH = 20;        // get_knowledge_base ids 1-20
 const FOLDER_MEDIA_TYPE = 99;
 
 const HOME_SKILL_DIRS = [
-  '.jcode/skills/ima-skill',       // README 推荐安装位置
-  '.claude/skills/ima-skill',
-  '.trae-cn/skills/ima-skill',     // nbder-ima-publisher 的默认 scriptPath
-  '.codex/skills/ima-skill',
-  '.config/opencode/skills/ima-skill',
+  '.jcode/skills/nbder-ima-skill', '.jcode/skills/ima-skill',
+  '.claude/skills/nbder-ima-skill', '.claude/skills/ima-skill',
+  '.trae-cn/skills/nbder-ima-skill', '.trae-cn/skills/ima-skill',
+  '.codex/skills/nbder-ima-skill', '.codex/skills/ima-skill',
+  '.config/opencode/skills/nbder-ima-skill', '.config/opencode/skills/ima-skill',
 ];
 
 class ImaApiError extends Error {
@@ -66,8 +67,10 @@ function candidateImaApiPaths(options = {}) {
   if (env.IMA_API_SCRIPT) candidates.push(env.IMA_API_SCRIPT);
   if (env.IMA_SKILL_DIR) candidates.push(path.join(env.IMA_SKILL_DIR, 'ima_api.cjs'));
   for (const dir of HOME_SKILL_DIRS) candidates.push(path.join(home, dir, 'ima_api.cjs'));
-  candidates.push(path.join(skillRoot, 'ima-skill', 'ima_api.cjs'));
-  candidates.push(path.join(cwd, 'skills', 'ima-skill', 'ima_api.cjs'));
+  candidates.push(path.join(skillRoot, 'nbder-ima-skill', 'ima_api.cjs'));
+  candidates.push(path.join(skillRoot, 'ima-skill', 'ima_api.cjs')); // 过渡兼容
+  candidates.push(path.join(cwd, 'skills', 'nbder-ima-skill', 'ima_api.cjs'));
+  candidates.push(path.join(cwd, 'skills', 'ima-skill', 'ima_api.cjs')); // 过渡兼容
   candidates.push(path.join(cwd, 'ima_api.cjs'));
   return [...new Set(candidates)];
 }
@@ -83,7 +86,7 @@ function resolveImaApiPath(options = {}) {
   });
   if (!found) {
     throw new ImaApiError(
-      '未找到 ima-skill 的 ima_api.cjs。请先安装 ima-skill，或设置 IMA_SKILL_DIR / IMA_API_SCRIPT 指向它。\n已尝试：\n  ' +
+      '未找到 nbder-ima-skill 的 ima_api.cjs。只需安装 nbder-ima-skill（无需另装官方 ima-skill），或设置 IMA_SKILL_DIR / IMA_API_SCRIPT 指向它。\n已尝试：\n  ' +
         candidates.join('\n  '),
     );
   }
@@ -94,7 +97,7 @@ function loadImaApi(options = {}) {
   const scriptPath = resolveImaApiPath(options);
   const mod = require(scriptPath);
   if (typeof mod.imaApi !== 'function') {
-    throw new ImaApiError(`${scriptPath} 未导出 imaApi()，需要 ima-skill 1.1.x`);
+    throw new ImaApiError(`${scriptPath} 未导出 imaApi()，需要 nbder-ima-skill 1.1.x`);
   }
   return { imaApi: mod.imaApi, scriptPath };
 }
@@ -144,7 +147,7 @@ async function callIma(ctx, apiPath, body) {
       const code = typeof err.code === 'number' ? err.code : ERR_PROGRAMMATIC;
       if (code === ERR_UPDATE_AVAILABLE && !updateWarned) {
         updateWarned = true;
-        log(`[update] ${err.msg || 'ima-skill 有新版本，原请求未发送，正在重试'}`, 'warn');
+        log(`[update] ${err.msg || 'nbder-ima-skill 有新版本，原请求未发送，正在重试'}`, 'warn');
         continue;
       }
       if (attempt < maxAttempts && code === ERR_PROGRAMMATIC && isNetworkError(err)) {
@@ -327,7 +330,7 @@ async function assertKnowledgeBaseUsable(ctx, kbId, { knownName = '' } = {}) {
     if (err.code === STALE_KB_ID_CODE || !looksLikeCurrentKbId(kbId)) {
       const hint = knownName
         ? `请改用 --kb-name "${knownName}" 自动解析新 ID`
-        : '请用 --kb-name <知识库名称>，或通过 ima-skill 的 search_knowledge_base 重新获取';
+        : '请用 --kb-name <知识库名称>，或通过 nbder-ima-skill 的 search_knowledge_base 重新获取';
       throw new ImaApiError(`知识库 ID「${kbId}」已失效或为旧格式（当前格式形如 ima_kb_XXXXXXXX）。${hint}`, {
         code: STALE_KB_ID_CODE, apiPath: err.apiPath,
       });

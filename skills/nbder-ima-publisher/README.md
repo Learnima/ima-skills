@@ -1,7 +1,7 @@
 # IMA 知识号自动运营 Skill（ima-publisher）
 
 ![Org](https://img.shields.io/badge/org-cnbll%2Fself--dev-blue)
-![Version](https://img.shields.io/badge/version-2.1.1-green)
+![Version](https://img.shields.io/badge/version-2.1.2-green)
 
 > 你只需要提供选题方向，系统每天自动写一篇、发一篇到你的 IMA 知识号，零人工干预。
 
@@ -218,7 +218,7 @@ schtasks /create /tn "IMA-AutoPost" /tr "node C:\path\to\scripts\scheduler.cjs -
 | 维度 | OpenAPI 凭证 | cookie 登录态 |
 |------|-------------|-------------|
 | 鉴权 | client_id + api_key | IMA 客户端 cookie |
-| 依赖 | ima_api.cjs（来自 ima-skill） | captured-qa-request.json + instances/ |
+| 依赖 | ima_api.cjs（来自 nbder-ima-skill） | captured-qa-request.json + instances/ |
 | 过期处理 | 凭证到期需更换 | token 过期可自动刷新（需 IMA 客户端运行） |
 | 推荐度 | ⭐ 推荐，长期稳定 | 原有方式，需 token 有效 |
 

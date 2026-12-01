@@ -4,7 +4,7 @@
  * 可选拉取各知识库条目数/成员数，输出每个知识库的发文节奏、选题池进度、异常清单与建议动作。
  *
  * 用法：
- *   node scripts/summary.cjs                      # 近 7 天；含知识库条目数（需 ima-skill 凭证）
+ *   node scripts/summary.cjs                      # 近 7 天；含知识库条目数（需 nbder-ima-skill 凭证）
  *   node scripts/summary.cjs --no-kb              # 纯离线，只读状态文件
  *   node scripts/summary.cjs --days 14 --stale-days 3
  *   node scripts/summary.cjs --state <path> --topics <path>
@@ -35,7 +35,7 @@ const HELP = `知识号运营摘要（只读）
   --stale-days <n>      超过多少天没发文算停更（默认 2，按每日一发）
   --today <YYYY-MM-DD>  覆盖"今天"（补算历史周报时用）
   --no-kb               不调用 IMA API，纯离线
-  --profile <name>      ima-skill 的凭证 profile
+  --profile <name>      nbder-ima-skill 的凭证 profile
   --json                stdout 只输出 JSON
   --save <path>         不带扩展名；写 <path>.json 与 <path>.md
   --debug               打印定位细节

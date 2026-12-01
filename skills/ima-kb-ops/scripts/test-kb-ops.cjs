@@ -207,13 +207,28 @@ async function main() {
     assert.strictEqual(client.resolveImaApiPath({ env: { IMA_API_SCRIPT: fake }, home: '/nope', cwd: '/nope', skillRoot: '/nope' }), fake);
     assert.throws(
       () => client.resolveImaApiPath({ env: {}, home: '/nope', cwd: '/nope', skillRoot: '/nope' }),
-      (err) => err instanceof client.ImaApiError && /未找到 ima-skill/.test(err.message) && /IMA_SKILL_DIR/.test(err.message),
+      (err) => err instanceof client.ImaApiError && /未找到 nbder-ima-skill/.test(err.message) && /IMA_SKILL_DIR/.test(err.message),
     );
   });
-  await test('仓库内 sibling ima-skill 可被定位且导出 imaApi', () => {
-    const { scriptPath, imaApi } = client.loadImaApi();
-    assert.ok(scriptPath.endsWith('ima_api.cjs'));
+  await test('仓库内 sibling nbder-ima-skill 可被定位且导出 imaApi', () => {
+    // 显式指定 skillRoot，避免本机是否已安装新副本影响断言
+    const repoRoot = path.join(__dirname, '..', '..');
+    const { scriptPath, imaApi } = client.loadImaApi({ env: {}, home: '/nope', cwd: '/nope', skillRoot: repoRoot });
+    assert.ok(scriptPath.includes('nbder-ima-skill'), `实际选中 ${scriptPath}`);
     assert.strictEqual(typeof imaApi, 'function');
+  });
+  await test('新旧目录并存时优先 nbder-ima-skill；只有旧目录时回退 ima-skill', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ima-kb-ops-root-'));
+    for (const name of ['nbder-ima-skill', 'ima-skill']) {
+      const dir = path.join(root, name);
+      fs.mkdirSync(dir);
+      fs.writeFileSync(path.join(dir, 'ima_api.cjs'), `module.exports = { name: '${name}' };`);
+    }
+    const preferred = client.resolveImaApiPath({ env: {}, home: '/nope', cwd: '/nope', skillRoot: root });
+    assert.ok(preferred.includes('nbder-ima-skill'), `实际选中 ${preferred}`);
+    fs.rmSync(path.join(root, 'nbder-ima-skill'), { recursive: true, force: true });
+    const fallback = client.resolveImaApiPath({ env: {}, home: '/nope', cwd: '/nope', skillRoot: root });
+    assert.ok(fallback.includes(path.join('ima-skill', 'ima_api.cjs')), `实际选中 ${fallback}`);
   });
   await test('normalizeKbSummary 兼容实测 kb_id/kb_name 与文档 id/name', () => {
     assert.deepStrictEqual(client.normalizeKbSummary(kbRow('ima_kb_a', '甲')), { id: 'ima_kb_a', name: '甲', cover_url: '', description: '', content_count: 50, member_count: 102, role_type: '', base_type: '' });
@@ -487,7 +502,7 @@ async function main() {
   });
   await test('note-to-kb.cjs --dry-run：旧格式 kbId 在任何写入前被拦截（220004）', () => {
     const draft = tmpFile('draft.md', '# 测试标题\n正文');
-    const r = spawnSync(process.execPath, [path.join(__dirname, 'note-to-kb.cjs'), '--file', draft, '--kb', 'YIP4vFMA=', '--dry-run'], { encoding: 'utf8', timeout: 30000, env: { ...process.env, IMA_API_SCRIPT: path.join(__dirname, '..', '..', 'ima-skill', 'ima_api.cjs') } });
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'note-to-kb.cjs'), '--file', draft, '--kb', 'YIP4vFMA=', '--dry-run'], { encoding: 'utf8', timeout: 30000, env: { ...process.env, IMA_API_SCRIPT: path.join(__dirname, '..', '..', 'nbder-ima-skill', 'ima_api.cjs') } });
     assert.strictEqual(r.status, 1, r.stderr);
     const err = JSON.parse(r.stderr);
     assert.strictEqual(err.code, 220004);

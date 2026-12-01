@@ -12,7 +12,7 @@
  *   node scripts/audit.cjs --json                   # 只输出 JSON（stdout）
  *
  * 退出码：0 正常；1 运行错误；2 指定了 --fail-on 且达到阈值（适合定时任务告警）。
- * 依赖：ima-skill（ima_api.cjs）已安装且凭证已配置；凭证/profile 规则全部沿用 ima-skill。
+ * 依赖：nbder-ima-skill（ima_api.cjs）已安装且凭证已配置；凭证/profile 规则全部沿用。无需另装官方包。
  */
 
 const path = require('path');
@@ -42,7 +42,7 @@ const HELP = `知识库巡检（只读）
                            empty-description no-recommended-questions empty-folder root-clutter stale-kb-id
   --fail-on high|medium    发现达到该严重度的问题时以退出码 2 结束
   --delay-ms <n>           每个知识库之间的间隔毫秒（默认 200，防频控）
-  --profile <name>         ima-skill 的凭证 profile
+  --profile <name>         nbder-ima-skill 的凭证 profile
   --json                   stdout 只输出 JSON
   --save <path>            不带扩展名；写 <path>.json 与 <path>.md
   --debug                  打印重试与定位细节
@@ -168,7 +168,7 @@ async function fetchInfoTolerant(ctx, id, knownName) {
   } catch (err) {
     if (err.code !== STALE_KB_ID_CODE) throw err;
     if (!knownName) {
-      throw new ImaApiError(`知识库 ID「${id}」已失效或为旧格式（当前格式形如 ima_kb_XXXXXXXX）。请通过 ima-skill 的 search_knowledge_base 重新获取。`, { code: STALE_KB_ID_CODE });
+      throw new ImaApiError(`知识库 ID「${id}」已失效或为旧格式（当前格式形如 ima_kb_XXXXXXXX）。请通过 nbder-ima-skill 的 search_knowledge_base 重新获取。`, { code: STALE_KB_ID_CODE });
     }
     const { matched, errors } = await resolveKnowledgeBases(ctx, { names: [knownName] });
     if (matched.length !== 1) {

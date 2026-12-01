@@ -1,5 +1,13 @@
 # 更新日志 (Changelog)
 
+## [2.1.2] - 2026-12-02
+
+### 变更 (Changed)
+
+- 跟随基础技能改名：默认 `ima_api.cjs` 路径优先 `~/.trae-cn/skills/nbder-ima-skill/`，旧 `ima-skill` 目录仅作过渡回退；凭证提示与文档同步。客户端只需安装 `nbder-ima-skill`，无需另装腾讯官方包。
+
+---
+
 ## [2.1.1] - 2026-12-02
 
 ### 修复 (Fixed)

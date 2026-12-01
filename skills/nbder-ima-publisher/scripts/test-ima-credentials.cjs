@@ -98,8 +98,8 @@ test('scriptPath 缺失 / 文件不存在 → false 且原因不同', () => {
   assert.ok(/不存在/.test(hasResolvableCredentials({ scriptPath: '/nope/ima_api.cjs', env: cleanEnv, home: '/nope' }).reason));
 });
 
-test('仓库内 ima-skill 1.1.10 导出了 loadCredentials', () => {
-  const mod = require(path.join(__dirname, '..', '..', 'ima-skill', 'ima_api.cjs'));
+test('仓库内 nbder-ima-skill 1.1.10 导出了 loadCredentials', () => {
+  const mod = require(path.join(__dirname, '..', '..', 'nbder-ima-skill', 'ima_api.cjs'));
   assert.strictEqual(typeof mod.loadCredentials, 'function');
 });
 

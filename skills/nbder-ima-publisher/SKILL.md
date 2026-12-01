@@ -2,7 +2,7 @@
 name: nbder-ima-publisher
 description: IMA 知识号自动运营系统。从选题池设计 → AI 文章生成 → 按知识库路由发布 → 定时调度每日执行，全流程自动化。支持多创作者/多知识库/多板块四层架构、OpenAPI 与 cookie 双凭证共存、流式生成、按知识库独立轮转、状态管理、断点续发、沙箱恢复、跨平台定时调度。当用户说「自动发知识号」「IMA 自动运营」「知识号定时发文」「帮我经营知识号」时触发。不适用于：手动单篇发文（用 ima-knowledge 或 ima-note）、公众号文章（用 wechat-article）。
 metadata:
-  version: 2.1.1
+  version: 2.1.2
   requires:
     env:
       - AI_API_KEY
@@ -140,7 +140,7 @@ Step 6  沙箱恢复      ── enable.sh 一键重建环境
 
 | 模式 | 鉴权 | 依赖 | 说明 |
 |------|------|------|------|
-| `openapi` | client_id + api_key | ima_api.cjs（来自 ima-skill） | 不依赖 cookie，长期稳定，推荐 |
+| `openapi` | client_id + api_key | ima_api.cjs（来自 nbder-ima-skill） | 不依赖 cookie，长期稳定，推荐 |
 | `cookie` | IMA 登录态 cookie | captured-qa-request.json + instances/ | 原有方式，需 token 有效 |
 | `auto` | 先 openapi，失败降级 cookie | 两者都要配 | 容错最强 |
 

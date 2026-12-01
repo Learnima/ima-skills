@@ -1,21 +1,21 @@
 # ima-skills
 
-> IMA 官方 OpenAPI 技能：搜索、读取、创建笔记，上传文件到知识库。帮你随时记录、随时调用，构建你的第二大脑。
+> `nbder-ima-skill`：基于腾讯官方 `ima-skills` 二次开发的 IMA OpenAPI 技能，搜索、读取、创建笔记，上传文件到知识库。**可单独安装，客户端无需再装官方包。**
 
 **支持能力**：
 
 - 笔记 — 搜索、读取、创建、追加内容
 - 知识库 — 上传文件、收藏网页、搜索浏览内容
 
-**版本**：`ima-skill` 1.1.10
+**版本**：`nbder-ima-skill` 1.1.10（基于官方 1.1.10 的二次开发，接口与凭证兼容）
 
 ## 仓库内技能
 
 | 技能 | 作用 | 依赖 |
 | --- | --- | --- |
-| [`skills/ima-skill`](skills/ima-skill) | IMA OpenAPI 基础能力：笔记读写、知识库上传/搜索/浏览 | Node.js 18+ |
-| [`skills/ima-kb-ops`](skills/ima-kb-ops) | 知识库巡检（只读）、知识号运营摘要（只读）、笔记挂库 | `ima-skill`；巡检 publisher 时需 `nbder-ima-publisher` |
-| [`skills/nbder-ima-publisher`](skills/nbder-ima-publisher) | 知识号自动运营：选题 → AI 生成 → 定时发布 | `ima-skill`（openapi 模式） |
+| [`skills/nbder-ima-skill`](skills/nbder-ima-skill) | IMA OpenAPI 基础能力：笔记读写、知识库上传/搜索/浏览；基于官方二次开发，可独立安装 | Node.js 18+ |
+| [`skills/ima-kb-ops`](skills/ima-kb-ops) | 知识库巡检（只读）、知识号运营摘要（只读）、笔记挂库 | `nbder-ima-skill`；巡检 publisher 时需 `nbder-ima-publisher` |
+| [`skills/nbder-ima-publisher`](skills/nbder-ima-publisher) | 知识号自动运营：选题 → AI 生成 → 定时发布 | `nbder-ima-skill`（openapi 模式） |
 | [`skills/nbder-skill-creator`](skills/nbder-skill-creator) | 创建/评估/优化 skill 的工具链 | Python 3 + PyYAML |
 
 ### ima-kb-ops 快速使用
@@ -43,10 +43,10 @@ node scripts/note-to-kb.cjs --file draft.md --kb-name "知识号名" --dry-run  
 
 ```powershell
 git clone https://github.com/Learnima/ima-skills.git
-Copy-Item -Recurse -Force "ima-skills/skills/ima-skill" "$HOME/.jcode/skills/ima-skill"
+Copy-Item -Recurse -Force "ima-skills/skills/nbder-ima-skill" "$HOME/.jcode/skills/nbder-ima-skill"
 ```
 
-> 如果你用的不是 Jcode，把 `$HOME/.jcode/skills` 换成你智能体的 Skills 目录即可。
+> 只需安装本技能，不必再安装腾讯官方的 `ima-skills`。如果你用的不是 Jcode，把 `$HOME/.jcode/skills` 换成你智能体的 Skills 目录即可。旧的 `ima-skill` 目录只作为过渡回退被定位器识别，新安装一律用 `nbder-ima-skill`。
 
 ### 3. 配置凭证
 
@@ -110,10 +110,10 @@ Set-Content -NoNewline "$HOME/.config/ima/api_key" "your_api_key"
 ### 4. 验证安装
 
 ```powershell
-node -e "const m=require(process.env.USERPROFILE+'/.jcode/skills/ima-skill/meta.json'); if(m.version!=='1.1.10') process.exit(1); console.log('ima-skill',m.version)"
+node -e "const m=require(process.env.USERPROFILE+'/.jcode/skills/nbder-ima-skill/meta.json'); if(m.version!=='1.1.10') process.exit(1); console.log(m.name,m.version)"
 ```
 
-预期输出：`ima-skill 1.1.10`
+预期输出：`nbder-ima-skill 1.1.10`。`meta.json` 的 `update_check.enabled=false`，本技能不跟随官方版本更新检查，避免把你引导回官方包；更新走下面的 git pull 流程。
 
 ---
 
@@ -122,7 +122,7 @@ node -e "const m=require(process.env.USERPROFILE+'/.jcode/skills/ima-skill/meta.
 ```bash
 git clone https://github.com/Learnima/ima-skills.git
 mkdir -p ~/.jcode/skills
-cp -R ima-skills/skills/ima-skill ~/.jcode/skills/ima-skill
+cp -R ima-skills/skills/nbder-ima-skill ~/.jcode/skills/nbder-ima-skill
 ```
 
 配置凭证：
@@ -136,7 +136,7 @@ echo "your_api_key" > ~/.config/ima/api_key
 验证：
 
 ```bash
-node -e "const m=require(process.env.HOME+'/.jcode/skills/ima-skill/meta.json'); if(m.version!=='1.1.10') process.exit(1); console.log('ima-skill',m.version)"
+node -e "const m=require(process.env.HOME+'/.jcode/skills/nbder-ima-skill/meta.json'); if(m.version!=='1.1.10') process.exit(1); console.log(m.name,m.version)"
 ```
 
 ---
@@ -144,15 +144,15 @@ node -e "const m=require(process.env.HOME+'/.jcode/skills/ima-skill/meta.json');
 ## 安装后的目录结构
 
 ```
-ima-skill/
-├── SKILL.md              # 技能定义
-├── ima_api.cjs           # API 调用脚本
-├── meta.json             # 版本元数据
+nbder-ima-skill/
+├── SKILL.md              # 技能定义（name: nbder-ima-skill）
+├── ima_api.cjs           # API 调用脚本（多 profile、凭证解析；官方更新检查已关闭）
+├── meta.json             # 版本元数据（name / version / update_check）
 ├── notes/                # 笔记模块
 └── knowledge-base/       # 知识库模块
 ```
 
-> 必须复制整个 `ima-skill` 目录，不要只复制 `SKILL.md`。子目录和脚本是技能正常运行的必需文件。
+> 必须复制整个 `nbder-ima-skill` 目录，不要只复制 `SKILL.md`。子目录和脚本是技能正常运行的必需文件。
 
 ---
 
@@ -174,8 +174,8 @@ ima-skill/
 ```powershell
 Set-Location ima-skills
 git pull
-Remove-Item -Recurse -Force "$HOME/.jcode/skills/ima-skill" -ErrorAction SilentlyContinue
-Copy-Item -Recurse -Force "skills/ima-skill" "$HOME/.jcode/skills/ima-skill"
+Remove-Item -Recurse -Force "$HOME/.jcode/skills/nbder-ima-skill" -ErrorAction SilentlyContinue
+Copy-Item -Recurse -Force "skills/nbder-ima-skill" "$HOME/.jcode/skills/nbder-ima-skill"
 ```
 
 `ima-kb-ops` 同理（复制整个 `skills/ima-kb-ops` 目录，`lib/` 是运行必需的）。
@@ -192,6 +192,6 @@ Copy-Item -Recurse -Force "skills/ima-skill" "$HOME/.jcode/skills/ima-skill"
 
 ## 更多信息
 
-- 技能规则与 API 能力详见 [`skills/ima-skill/SKILL.md`](skills/ima-skill/SKILL.md)
+- 技能规则与 API 能力详见 [`skills/nbder-ima-skill/SKILL.md`](skills/nbder-ima-skill/SKILL.md)
 - 知识库巡检 / 运营摘要 / 笔记挂库详见 [`skills/ima-kb-ops/SKILL.md`](skills/ima-kb-ops/SKILL.md)
 - 环境要求：Git + Node.js 18+
