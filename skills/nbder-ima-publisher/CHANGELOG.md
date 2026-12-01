@@ -1,5 +1,23 @@
 # 更新日志 (Changelog)
 
+## [2.1.1] - 2026-12-02
+
+### 修复 (Fixed)
+
+- **preFlightChecks 的凭证判断与真实调用对齐**：openapi/auto 模式不再要求 `publisher.openapi.clientId/apiKey` 或环境变量必须显式存在。新增 `lib/ima-credentials.cjs`，直接复用 `ima_api.cjs` 导出的 `loadCredentials()`（显式凭证 → 环境变量 → `~/.config/ima/config` 多 profile → 旧式单文件），同样不发网络请求。此前只要凭证配在 `~/.config/ima/config`，真实调用能成功、前置检查却直接拒绝
+- ima_api.cjs 加载失败或解析不到凭证时，错误信息带上具体原因，而不是笼统的「凭证未配置」
+
+### 变更 (Changed)
+
+- **SKILL.md frontmatter 合规**：`version` / `requires` 移入 `metadata`，通过 skill-creator 的 `quick_validate.py`（Agent Skills 规范顶层只允许 name / description / license / allowed-tools / metadata / compatibility）
+- **知识库 ID 须用 OpenAPI 新格式**：IMA OpenAPI 现只接受 `ima_kb_XXXXXXXX`，2026-08 前保存的 base64 式 kbId 会返回 `220004`，openapi 模式会因此失败。排查与自动重解析可用同级技能 `ima-kb-ops` 的 `node scripts/summary.cjs`
+
+### 新增 (Added)
+
+- `scripts/test-ima-credentials.cjs`：凭证可解析性判断的 8 个离线用例
+
+---
+
 ## [2.1.0] - 2026-08-09
 
 ### 新增 (Added)

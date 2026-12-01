@@ -8,6 +8,7 @@ A collection of installable agent **Skills**, not an application. There is no `p
 
 - Runtime requirement: Node.js >= 18 (uses built-in `fetch`), declared in `skills/ima-skill/meta.json` → `required_binaries`.
 - `skills/nbder-skill-creator` additionally needs Python 3 + PyYAML (`quick_validate.py`); `run_eval.py` / `run_loop.py` invoke the `claude` CLI as a subprocess.
+- `skills/ima-kb-ops` has no deps of its own: it `require()`s `ima-skill`'s `ima_api.cjs` at runtime (see Cross-skill coupling).
 - Skills are **installed by copying the entire directory** into an agent's skills dir (`~/.jcode/skills/`, `~/.claude/skills/`, etc.). Copy all of `ima-skill/`, never just `SKILL.md` — the submodules and scripts are required at runtime (README.md).
 
 ## Layout
@@ -22,11 +23,17 @@ skills/ima-skill/                  # main product: IMA OpenAPI skill (notes + kn
 skills/nbder-ima-publisher/       # automated "knowledge account" publisher (v2.x), separate skill
   SKILL.md, README.md, CHANGELOG.md, config.json.example
   scripts/                        # publish.cjs, scheduler.cjs, count-kb.cjs, test-*.cjs, enable.sh
-  lib/                            # ima-sdk.cjs, ima-logger.cjs
+  lib/                            # ima-sdk.cjs, ima-logger.cjs, ima-credentials.cjs (preflight credential resolution via ima_api.cjs)
   publisher/                      # topics.json, publisher-state.json, articles/, logs/
   references/                     # workflow-review, kb-configuration, troubleshooting, error-codes
 skills/nbder-skill-creator/       # vendored skill-creator (eval/benchmark/description optimizer)
   SKILL.md, agents/, references/schemas.md, scripts/*.py, eval-viewer/
+skills/ima-kb-ops/                 # knowledge-base ops toolbox built on ima-skill (audit / summary / note-to-kb)
+  SKILL.md, meta.json              # version + required_binaries + depends_on (ima-skill, optional nbder-ima-publisher)
+  lib/                             # ima-client.cjs (locate ima_api.cjs, callIma w/ -200 & rate-limit retry, cursor paginate, shape normalization)
+                                   # cli.cjs (parseArgs, saveReport, UTC dates, exitCode-safe fail), rules.cjs (audit rule engine, pure)
+                                   # ops-summary.cjs (publisher topics/state parsing + summary computation, pure), note-content.cjs (UTF-8 strict, H1 normalization)
+  scripts/                         # audit.cjs (read-only), summary.cjs (read-only), note-to-kb.cjs (ONLY writer), test-kb-ops.cjs (offline suite)
 test-profiles.cjs                 # root-level integration test for credential profiles
 README.md                         # install + credential setup + usage examples
 ```
@@ -55,10 +62,12 @@ node test-profiles.cjs                                              # 15 cases: 
 node skills/nbder-ima-publisher/scripts/test-callImaApi.cjs        # 6 cases: execFileSync error capture, timeouts
 node skills/nbder-ima-publisher/scripts/test-kb-pagination.cjs     # cursor pagination parsing
 node skills/nbder-ima-publisher/scripts/test-retry-backoff.cjs     # AI retry/backoff (sleep stubbed)
+node skills/nbder-ima-publisher/scripts/test-ima-credentials.cjs    # 8 cases: hasResolvableCredentials (explicit/env/loadCredentials/legacy heuristic)
+node skills/ima-kb-ops/scripts/test-kb-ops.cjs                      # 39 cases: rule engine, paginate/retry (-200/110021), 220004 self-heal, summary, note-content, recursion
 python skills/nbder-skill-creator/scripts/quick_validate.py <skill-dir>   # SKILL.md validation
 ```
 
-"Run a single test": there is no per-case CLI selector — run the single test script file for that suite; to isolate one case, edit the plain `test(name, fn)` / assertion calls in that file. `test-profiles.cjs` uses fake credentials, needs no network, and temporarily backs up then restores `~/.config/ima/config`, `client_id`, `api_key`.
+"Run a single test": there is no per-case CLI selector — run the single test script file for that suite; to isolate one case, edit the plain `test(name, fn)` / assertion calls in that file. `test-profiles.cjs` uses fake credentials, needs no network, and temporarily backs up then restores `~/.config/ima/config`, `client_id`, `api_key`. `test-kb-ops.cjs` is offline except its last case, which spawns `note-to-kb.cjs --dry-run` with a stale-format kbId and expects the real API to answer `220004` (read-only, needs ima-skill credentials like any ima-skill call).
 
 ### Helper scripts (ima-skill)
 
@@ -79,6 +88,16 @@ node scripts/scheduler.cjs [--time 09:30] [--once] [--status] [--verbose]
 node scripts/count-kb.cjs [--instance 020] [--ima-dir <path>] [--json] [--type 1003]   # cookie-based KB inventory
 bash scripts/enable.sh                 # sandbox recovery: validates files/config/token
 ```
+
+### ima-kb-ops CLI (run from `skills/ima-kb-ops/`; read-only unless noted)
+
+```bash
+node scripts/audit.cjs [--publisher | --kb <id>... | --kb-name <name>... | --all] [--recurse [--max-depth 3]] [--json] [--save <base>] [--fail-on high|medium] [--ignore-rule <rule>] [--profile <p>]
+node scripts/summary.cjs [--days 7] [--stale-days 2] [--today YYYY-MM-DD] [--no-kb] [--state <p>] [--topics <p>] [--json] [--save <base>] [--profile <p>]
+node scripts/note-to-kb.cjs (--file <path.md> | --content <text> | --note-id <id>) (--kb <id> | --kb-name <name>) [--title <t>] [--folder <id>] [--note-folder <id|name>] [--no-attach] [--dry-run] [--profile <p>]   # WRITES unless --dry-run
+```
+
+stdout = report only (Markdown, or JSON with `--json`); progress/warnings go to stderr. `--save <base>` writes `<base>.json` + `<base>.md`. Exit codes: 0 ok, 1 error, 2 only for `audit.cjs --fail-on` threshold. Errors are one stderr line `{"code":…,"msg":…}`.
 
 ### Skill-creator scripts (run from `skills/nbder-skill-creator/`)
 
@@ -109,6 +128,18 @@ python eval-viewer/generate_review.py <workspace>/iteration-N --skill-name <name
 - `test-profiles.cjs` resolves `skills/ima-skill/ima_api.cjs` relative to `__dirname`.
 - Publisher's `callImaApi` spawns `ima_api.cjs` via `execFileSync` with a 30s timeout and env-injected credentials; default path is `~/.trae-cn/skills/ima-skill/ima_api.cjs`, configurable as `publisher.openapi.scriptPath`.
 - Publisher's `publishMode`: `openapi` (calls `ima_api.cjs`), `cookie` (`lib/ima-sdk.cjs` + captured login state), `auto` (openapi then fall back to cookie).
+- Publisher's `preFlightChecks` (v2.1.1) decides "are OpenAPI credentials available" with `lib/ima-credentials.cjs` → `hasResolvableCredentials()`: explicit `publisher.openapi.*` → env → `require(scriptPath).loadCredentials({})` (exported by ima-skill `ima_api.cjs` since the 2026-12-02 fork edit; no network) → for older ima_api.cjs builds without that export, a file-existence heuristic (`~/.config/ima/config`, legacy `client_id`+`api_key`). It used to demand explicit creds, which rejected setups where `ima_api.cjs` would have resolved them from `~/.config/ima/config` anyway. `callImaApi` still spawns `ima_api.cjs` with env-injected creds (empty strings fall through to the config file inside ima_api.cjs).
+- `skills/ima-skill/ima_api.cjs` exports: `imaApi`, `compareVersions`, `loadCredentials`, `ERR_PROGRAMMATIC`, `ERR_UPDATE_AVAILABLE`. Anything that `require()`s it must tolerate extra exports but not their removal.
+- `skills/ima-kb-ops/lib/ima-client.cjs` `require()`s `ima_api.cjs` **in-process** (no subprocess) via `loadImaApi()`: resolution order `IMA_API_SCRIPT` → `IMA_SKILL_DIR` → `~/{.jcode,.claude,.trae-cn,.codex,.config/opencode}/skills/ima-skill` → sibling `../ima-skill` → cwd. It relies on `module.exports.imaApi(apiPath, body, options)` and on `options.profile/debug` being honored. `callIma()` wraps it: a `-200` (skill update available) is logged once and retried (ima_api.cjs already marked today's check done), `110021` rate limit backs off 1s/2s, `110010` retries once; everything else surfaces as `ImaApiError{code,msg}`.
+- `ima-kb-ops` reads publisher data (not code): `audit.cjs --publisher` takes kbIds from `publisher/topics.json`; `summary.cjs` reads `publisher/topics.json` + `publisher/publisher-state.json` (schema v2 only, `_legacy` ignored). Both tolerate a stale kbId by re-resolving via `search_knowledge_base` on the exact `kbName`.
+
+### Real IMA OpenAPI shapes (2026-12) — documented in `skills/ima-skill/knowledge-base/references/api.md` § 实测补充
+
+Upstream ima-skill docs lag; this fork carries the observed shapes in `api.md` (「实测补充」table, `KnowledgeInfo`/`FolderInfo`/`SearchedKnowledgeBaseInfo` tables, error code `220004`). `lib/ima-client.cjs` in ima-kb-ops normalizes both the documented and the observed shapes; keep that dual handling when touching it.
+
+- `knowledge_base_id` is now `ima_kb_XXXXXXXX`; old base64-style ids return `code=220004`. `publisher/topics.json` was migrated to the new id on 2026-12-02 (`ima_kb_x8iWHMZ7`) and `publisher-state.json`'s `byKb` key was renamed with the cursor corrected to `last_index=2` (topics 0/1/2 already exist in the KB); pre-migration copies are `publisher/*.bak-20261202`.
+- `search_knowledge_base` items are `{kb_id, kb_name, cover_url, member_count, content_count, description, creator, role_type, base_type}` — not `{id, name}`. `content_count`/`member_count` are numeric strings.
+- `get_knowledge_list` items are `{media_id, media_type, parent_folder_id, tags, title}`; folders are `media_type=99` with `media_id=folder_xxx` (no `folder_id` key); root items have `parent_folder_id === knowledge_base_id`. `current_path[].file_number/folder_number` are `"0"` strings and unusable for counts. Titles are truncated to ~40 chars with `..`/`...`; IMA appends `_YYMMDDHHmmss_N.` to duplicate titles (rules.cjs `normalizeTitle` strips it).
 
 ### Publisher data flow
 
@@ -123,6 +154,8 @@ python eval-viewer/generate_review.py <workspace>/iteration-N --skill-name <name
 - notes vs knowledge-base routing: `append_doc` is a sensitive, irreversible operation — if the target note is not explicit, ask. Ambiguous "帮我记一下" must be clarified.
 - **Note images (1.1.10)**: handled only by the notes module via `notes/scripts/note-images.cjs`, never through knowledge-base `create_media`/`add_knowledge`/`get_media_info`. Original file must be < 3 MiB, PNG/JPEG/WebP, with real-signature/MIME consistency; mixed Markdown is split into text+one-image batches, preflight all images before any `append_doc`, stop on first failed batch.
 - Never expose `knowledge_base_id` / `media_id` / `folder_id` / `note_id` to end users; note bodies are private in group chats.
+- **ima-kb-ops write safety**: `audit.cjs` / `summary.cjs` never call a write endpoint; `note-to-kb.cjs` is the only writer. It validates the target KB (`get_knowledge_base`) **before** `import_doc`, so a `220004` stale id cannot leave an orphan note; if `add_knowledge` fails after the note was created it emits the `note_id` plus the exact `--note-id` retry command. `import_doc` is called without `title` (`ImportNoteReq` has no such field) — the title comes from the H1, which `note-content.cjs` prepends when missing.
+- **No `process.exit()` in ima-kb-ops scripts**: on Windows with redirected pipes it can hit a libuv assertion (`Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)`, exit `0xC0000409`). Set `process.exitCode` and let the event loop drain.
 
 ## Docs map
 
@@ -130,6 +163,7 @@ python eval-viewer/generate_review.py <workspace>/iteration-N --skill-name <name
 - `skills/ima-skill/SKILL.md` — routing, 全局规则, credential priority, API template, error model, update check, detailed UTF-8 / PowerShell rules.
 - `skills/ima-skill/{notes,knowledge-base}/SKILL.md` + `references/api.md` — endpoint decision tables, enums, pagination, error codes.
 - `skills/nbder-ima-publisher/SKILL.md` — full publisher workflow, CLI, config, prompt templates, troubleshooting; `references/` for troubleshooting, error codes, KB configuration, workflow review; `CHANGELOG.md` for v2.x history.
+- `skills/ima-kb-ops/SKILL.md` — decision table (audit / summary / note-to-kb), rule table with severities, CLI flags, exit codes, and the observed-vs-documented API shapes.
 - `skills/nbder-skill-creator/SKILL.md` — eval/benchmark/description-optimization loop; `agents/*.md` for grader/comparator/analyzer; `references/schemas.md` for eval JSON schemas.
 
 ## Gotchas
@@ -139,3 +173,7 @@ python eval-viewer/generate_review.py <workspace>/iteration-N --skill-name <name
 - This fork keeps local enhancements that upstream 1.1.10 dropped/never had: multi-profile credentials (INI/JSON `~/.config/ima/config`), `--debug` output, `compareVersions` semver update check, and `count-knowledge-bases.cjs`. After any future upgrade, re-run `node test-profiles.cjs` — it fails if `loadConfigProfiles` / debug output disappear.
 - Credentials are gitignored at the root (`config`, `client_id`, `api_key`, `*.config`) and publisher (`config.json`, `captured-qa-request*.json`, `instances/`, state/logs/articles). Never create or commit files containing real keys.
 - Update-check state lives at `~/.config/ima/last_update_check`; delete it or set `IMA_FORCE_UPDATE_CHECK=1` to re-trigger.
+- Installed ima-skill copies on this machine (3): `~/.jcode/skills`, `~/.trae-cn/skills` (publisher's default `scriptPath`), `~/.codebuddy/skills`. All were replaced with this repo's `skills/ima-skill` on 2026-12-02 (previously official 1.1.9 / 1.1.9.1 / official 1.1.10 without the fork's multi-profile additions); old dirs are under `<agent>/skills_backup/ima-skill-<ver>-20261202/`. clawhub's `_meta.json` was deliberately not carried over (it would make clawhub offer to overwrite the fork). After editing anything under `skills/ima-skill`, re-sync all three and verify by per-file hash — a copy that drifts is worse than a copy that lags. `ima-kb-ops` picks the installed copy first; to exercise it against the repo copy set `IMA_API_SCRIPT=<repo>/skills/ima-skill/ima_api.cjs`.
+- SKILL.md frontmatter must stay within the Agent Skills key set (`name`, `description`, `license`, `allowed-tools`, `metadata`, `compatibility`) — `nbder-skill-creator/scripts/quick_validate.py` enforces it for all four skills. Extra keys (`homepage`, `version`, `requires`, …) go under `metadata`, which is an open object; nothing in the repo parses frontmatter programmatically, so this is purely declarative.
+- Probe scripts that take a target path and an output path: with `node probe.cjs <a> <b>` the arguments are `process.argv[2]`/`[3]` (`argv[1]` is the script itself). A probe that wrote its JSON "result" to `argv[2]` overwrote the installed `ima_api.cjs` files on 2026-12-02; they were restored from the repo. Pass paths via env vars or `node --check` the target before touching it.
+- On this machine PowerShell mangles `\"` inside single-quoted args; pass JSON to `ima_api.cjs` via a tiny node wrapper (`require('./ima_api.cjs').imaApi(...)`) or a file instead of inline quoting. Redirect node stdout/stderr to files before reading — the IDE parses node stderr as XML.

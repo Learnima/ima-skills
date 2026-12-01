@@ -207,6 +207,8 @@ rm -rf "$TEMP_DIR"
 
 知识库内容以文件夹层级组织。文件夹 ID 以接口返回的 `media_id` 为准，不要凭空构造前缀。
 
+实测（2026-12，详见 `references/api.md` 的「实测补充」）：列表里 **`media_type=99` 的条目就是文件夹**（没有 `folder_id` 键），其 `media_id` 形如 `folder_xxx`；根目录条目的 `parent_folder_id` 等于 `knowledge_base_id`。
+
 **核心规则**：
 
 - `add_knowledge`、`check_repeated_names`、`get_knowledge_list` 的 `folder_id` 可选；操作根目录时省略。
@@ -376,7 +378,10 @@ response-content-type=application/octet-stream&response-content-disposition=atta
 ## 注意事项
 
 - `get_knowledge_base` 接受 1-20 个 ID；单个 ID 也需包装为数组
-- **文件夹是知识条目的一种**：返回结果中同时包含文件和文件夹
+- **知识库 ID 形如 `ima_kb_XXXXXXXX`**：旧的 base64 式 ID 会返回 `220004`，此时不要重试，用 `search_knowledge_base` 按名称重新获取
+- **文件夹是知识条目的一种**：`get_knowledge_list` / `search_knowledge` 返回里 `media_type=99` 即文件夹，取其 `media_id` 当 `folder_id`
+- `search_knowledge_base` 的条目字段是 `kb_id` / `kb_name`（兼容 `id` / `name`），并带 `content_count` / `member_count` / `description`，展示知识库列表时可直接用
+- 列表接口会把长标题截断成约 40 字，判重或精确匹配标题时要注意；重名条目会被系统追加 `_YYMMDDHHmmss_N.` 后缀
 - 文件扩展名必须正确提取，用于 `media_type` 检测和 `file_ext` 字段（无点号，如 `pdf`）
 - COS 上传时 `--content-type` 应传入文件的实际 MIME 类型，非 `application/octet-stream`
 - 当用户提供 URL 添加到知识库时，必须先检测是否文件型 URL → see `references/api.md §URL Type Detection`

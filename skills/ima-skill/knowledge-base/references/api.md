@@ -4,7 +4,7 @@
 
 ## 目录
 
-- [必读约束](#必读约束)
+- [必读约束](#必读约束)（含 [实测补充（2026-12）](#-实测补充2026-12-01与上方官方文档不一致处以此为准)）
 - [快速决策表](#快速决策)
 - [数据结构](#数据结构)
 - [接口详情](#接口详情)
@@ -94,6 +94,19 @@ node ima_api.cjs "openapi/wiki/v1/search_knowledge" '{
 | `ima-openapi-apikey`   | API Key            |
 | `Content-Type`         | `application/json` |
 
+### 🧪 实测补充（2026-12-01，与上方官方文档不一致处以此为准）
+
+| 项目 | 文档原说法 | 实测 |
+| --- | --- | --- |
+| `knowledge_base_id` 格式 | 未说明 | **`ima_kb_XXXXXXXX`**（8 位字母数字）。旧的 base64 式 ID 返回 `code=220004`，**不要用旧 ID 重试**，用 `search_knowledge_base` 按名称重新获取 |
+| `search_knowledge_base` 条目字段 | `id` / `name` | **`kb_id` / `kb_name`**，另有 `cover_url`、`member_count`、`content_count`（数字字符串）、`description`、`creator`、`role_type`、`base_type` |
+| `get_knowledge_list` 条目字段 | 文件与文件夹两种结构 | 统一为 `{ media_id, media_type, parent_folder_id, tags, title }`；**文件夹 = `media_type=99`**，没有 `folder_id` 键，其 `media_id` 形如 `folder_xxx`，直接作为 `folder_id` 使用 |
+| 根目录条目的 `parent_folder_id` | 未说明 | **等于 `knowledge_base_id`**，不是空字符串 |
+| `current_path[].file_number` / `folder_number` | int64 | 实测恒为 `"0"` 字符串，不能用来计数 |
+| 列表里的 `title` | 完整标题 | 长标题截断为约 40 字 + `..`；重名条目会被系统追加 `_YYMMDDHHmmss_N.` 后缀（如 `_260911000046_1.`） |
+
+解析响应时两种形状都兼容（`kb_id || id`、`kb_name || name`），文档更新后也不会坏。
+
 ---
 
 ## 快速决策
@@ -127,22 +140,28 @@ node ima_api.cjs "openapi/wiki/v1/search_knowledge" '{
 
 ### KnowledgeInfo（知识条目）
 
-| 字段               | 类型   | 说明          |
-| ------------------ | ------ | ------------- |
-| `media_id`         | string | 媒体 ID       |
-| `title`            | string | 标题          |
-| `parent_folder_id` | string | 所属文件夹 ID |
+`get_knowledge_list` / `search_knowledge` 返回的条目，文件与文件夹共用此结构：
 
-### FolderInfo（文件夹条目）
+| 字段               | 类型     | 说明                                                       |
+| ------------------ | -------- | ---------------------------------------------------------- |
+| `media_id`         | string   | 媒体 ID；`media_type=99` 时是文件夹 ID（形如 `folder_xxx`） |
+| `media_type`       | int32    | 媒体类型（见 MediaType 枚举；`99` = 文件夹）                |
+| `title`            | string   | 标题（列表接口会截断长标题）                               |
+| `parent_folder_id` | string   | 所属文件夹 ID；根目录条目此处等于 `knowledge_base_id`       |
+| `tags`             | string[] | 标签                                                       |
 
-| 字段               | 类型   | 说明        |
-| ------------------ | ------ | ----------- |
-| `folder_id`        | string | 文件夹 ID   |
-| `name`             | string | 文件夹名称  |
-| `file_number`      | int64  | 文件数      |
-| `folder_number`    | int64  | 子文件夹数  |
-| `parent_folder_id` | string | 父文件夹 ID |
-| `is_top`           | bool   | 是否置顶    |
+### FolderInfo（面包屑中的文件夹）
+
+仅出现在 `current_path` 中，用于展示当前路径：
+
+| 字段               | 类型   | 说明                                       |
+| ------------------ | ------ | ------------------------------------------ |
+| `folder_id`        | string | 文件夹 ID（根目录 = `knowledge_base_id`）  |
+| `name`             | string | 文件夹名称                                 |
+| `file_number`      | string | 文件数（实测恒为 `"0"`，不可用于计数）     |
+| `folder_number`    | string | 子文件夹数（实测恒为 `"0"`，不可用于计数） |
+| `parent_folder_id` | string | 父文件夹 ID                                |
+| `is_top`           | bool   | 是否置顶                                   |
 
 ### AddableKnowledgeBaseInfo（可添加的知识库信息）
 
@@ -153,11 +172,19 @@ node ima_api.cjs "openapi/wiki/v1/search_knowledge" '{
 
 ### SearchedKnowledgeBaseInfo（搜索到的知识库信息）
 
-| 字段        | 类型   | 说明       |
-| ----------- | ------ | ---------- |
-| `id`        | string | 知识库 ID  |
-| `name`      | string | 知识库名称 |
-| `cover_url` | string | 封面图 URL |
+| 字段            | 类型   | 说明                               |
+| --------------- | ------ | ---------------------------------- |
+| `kb_id`         | string | 知识库 ID（形如 `ima_kb_xxxxxxxx`） |
+| `kb_name`       | string | 知识库名称                          |
+| `cover_url`     | string | 封面图 URL                          |
+| `member_count`  | string | 成员数（数字字符串）                |
+| `content_count` | string | 条目数（数字字符串）                |
+| `description`   | string | 简介                                |
+| `creator`       | string | 创建者                              |
+| `role_type`     | string | 当前账号角色（如「管理员」）        |
+| `base_type`     | string | 库类型（如「我加入的订阅知识库」）  |
+
+> 兼容：若服务端返回旧字段 `id` / `name`，按 `kb_id || id`、`kb_name || name` 取值。
 
 ### SearchedKnowledgeInfo（搜索到的知识条目）
 
@@ -244,6 +271,7 @@ node ima_api.cjs "openapi/wiki/v1/search_knowledge" '{
 | 16  | 视频解析       | **不支持通过 skill 添加**。Bilibili/YouTube等仅支持在 ima 桌面端内添加进知识库                                |
 | 20  | HTML           | `text/html`（.html 文件上传）                                                                          |
 | 21  | EPUB           | `application/epub+zip`（.epub 文件上传）                                                               |
+| 99  | 文件夹         | 仅出现在 `get_knowledge_list` / `search_knowledge` 的返回里，`media_id` 形如 `folder_xxx`，用作 `folder_id` |
 
 ---
 
@@ -338,10 +366,11 @@ POST /openapi/wiki/v1/get_knowledge_list
 
 | 字段             | 类型            | 说明             |
 | ---------------- | --------------- | ---------------- |
-| `knowledge_list` | KnowledgeInfo[] | 知识条目列表     |
-| `is_end`         | bool            | 是否到达列表末尾 |
-| `next_cursor`    | string          | 下页游标         |
-| `current_path`   | FolderInfo[]    | 当前路径         |
+| `knowledge_list` | KnowledgeInfo[] | 知识条目列表（含 `media_type=99` 的文件夹条目） |
+| `is_end`         | bool            | 是否到达列表末尾                         |
+| `next_cursor`    | string          | 下页游标                               |
+| `current_path`   | FolderInfo[]    | 当前路径（面包屑）                     |
+| `searched_tags`  | string[]        | 实测另返回此字段，可忽略               |
 
 ---
 
@@ -383,7 +412,7 @@ POST /openapi/wiki/v1/search_knowledge_base
 
 | 字段          | 类型                        | 说明                                  |
 | ------------- | --------------------------- | ------------------------------------- |
-| `info_list`   | SearchedKnowledgeBaseInfo[] | 搜索结果（`id`, `name`, `cover_url`） |
+| `info_list`   | SearchedKnowledgeBaseInfo[] | 搜索结果（实测字段 `kb_id`, `kb_name`, `content_count`, `member_count`；兼容旧 `id`, `name`） |
 | `is_end`      | bool                        | 是否到达列表末尾                      |
 | `next_cursor` | string                      | 下页游标                              |
 
@@ -562,7 +591,8 @@ POST /openapi/wiki/v1/get_media_info
 
 知识库内容以文件夹层级结构组织。文件夹是一种特殊的知识条目：
 
-- `get_knowledge_list` 返回结果中同时包含 **文件**（`KnowledgeInfo`）和 **文件夹**（`FolderInfo`），通过 `current_path` 字段可获取当前路径的面包屑信息
+- `get_knowledge_list` 返回结果中同时包含 **文件** 和 **文件夹**：文件夹是 `media_type=99` 的条目（没有 `folder_id` 键），取其 `media_id` 作为 `folder_id`；`current_path` 字段是当前路径的面包屑（`FolderInfo[]`）
+- 根目录下的条目，其 `parent_folder_id` 等于 `knowledge_base_id`
 - `search_knowledge` 搜索结果中也会包含匹配的文件夹
 - 所有支持 `folder_id` 参数的接口（`add_knowledge`、`import_urls`、`get_knowledge_list`、`check_repeated_names`），省略 `folder_id` 则操作根目录。**根目录的 folder_id 等于 knowledge_base_id**，当接口要求 `folder_id` 必填时（如 `import_urls`），传 `knowledge_base_id` 的值即可表示根目录
 - **定位文件夹**：当用户只提供文件夹名称时，使用 `search_knowledge` 按名称搜索，或用 `get_knowledge_list` 逐级浏览，从返回结果中找到目标文件夹的 ID
@@ -672,6 +702,7 @@ node "$SKILL_DIR/knowledge-base/scripts/preflight-check.cjs" --file downloaded_f
 | 110021 | 请求频控     | 降低请求频率后重试       |
 | 110030 | 无权限       | 确认操作权限             |
 | 200002 | 鉴权失败     | 检查 Client ID / API Key 是否正确，或用 `--debug` 查看凭证来源 |
+| 220004 | knowledge_base_id 失效或为旧格式 | **不要用该 ID 重试**。当前格式为 `ima_kb_XXXXXXXX`；用 `search_knowledge_base` 按名称重新获取后再调用 |
 
 ### 错误处理流程
 
@@ -695,4 +726,5 @@ API 调用
 | `参数非法` (110001) | 请求体字段缺失或类型错误 | 对照接口文档检查请求参数 |
 | `请求频控` (110021) | 短时间大量请求 | 降低请求频率，间隔 1 秒重试 |
 | `无权限` (110030) | 知识库 ID 无权访问 | 确认 knowledge_base_id 属于当前账号 |
+| `invalid or outdated knowledge_base_id` (220004) | 用了旧格式 / 已失效的知识库 ID（常见于 2026-08 之前保存的配置） | 用 `search_knowledge_base` 按名称重新获取 `ima_kb_` 格式的 ID，更新配置后再调用 |
 | 上传文件中文乱码 | PowerShell 5.1 编码问题 | 见 SKILL.md 的 PowerShell 5.1 环境检测章节 |

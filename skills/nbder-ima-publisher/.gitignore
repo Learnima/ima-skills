@@ -20,3 +20,6 @@ instances/
 
 # 测试文件
 _test_logs/
+
+# 迁移/手工备份（如 2026-12-02 kbId 迁移前的 topics.json / publisher-state.json）
+publisher/*.bak-*

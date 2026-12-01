@@ -1,10 +1,11 @@
 ---
 name: nbder-ima-publisher
-version: 2.0.0
 description: IMA 知识号自动运营系统。从选题池设计 → AI 文章生成 → 按知识库路由发布 → 定时调度每日执行，全流程自动化。支持多创作者/多知识库/多板块四层架构、OpenAPI 与 cookie 双凭证共存、流式生成、按知识库独立轮转、状态管理、断点续发、沙箱恢复、跨平台定时调度。当用户说「自动发知识号」「IMA 自动运营」「知识号定时发文」「帮我经营知识号」时触发。不适用于：手动单篇发文（用 ima-knowledge 或 ima-note）、公众号文章（用 wechat-article）。
-requires:
-  env:
-    - AI_API_KEY
+metadata:
+  version: 2.1.1
+  requires:
+    env:
+      - AI_API_KEY
 ---
 
 # IMA 知识号自动运营系统

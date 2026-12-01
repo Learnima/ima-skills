@@ -1,7 +1,7 @@
 # IMA 知识号自动运营 Skill（ima-publisher）
 
 ![Org](https://img.shields.io/badge/org-cnbll%2Fself--dev-blue)
-![Version](https://img.shields.io/badge/version-2.0.0-green)
+![Version](https://img.shields.io/badge/version-2.1.1-green)
 
 > 你只需要提供选题方向，系统每天自动写一篇、发一篇到你的 IMA 知识号，零人工干预。
 

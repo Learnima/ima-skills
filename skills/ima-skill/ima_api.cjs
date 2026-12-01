@@ -388,6 +388,7 @@ if (require.main === module) {
 module.exports = {
   imaApi,
   compareVersions,
+  loadCredentials, // 供调用方（如 nbder-ima-publisher）在发起真实请求前复用同一套凭证解析，不发网络请求
   ERR_PROGRAMMATIC,
   ERR_UPDATE_AVAILABLE,
 };

@@ -22,6 +22,7 @@ const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
 const { createLogger } = require('../lib/ima-logger.cjs');
+const { hasResolvableCredentials } = require('../lib/ima-credentials.cjs');
 
 // ==================== 日志 ====================
 
@@ -523,11 +524,21 @@ function preFlightChecks(config, units) {
     // #2: openapi/auto 模式的前置校验（在 AI 生成前发现问题，避免浪费生成成本）
     const mode = u.publishMode || config.publishMode || 'cookie';
     if (mode === 'openapi' || mode === 'auto') {
-      if (!config.openapi.clientId || !config.openapi.apiKey) {
-        errors.push(`知识库「${u.kbName}」publishMode=${mode}，但 OpenAPI 凭证未配置（publisher.openapi.clientId/apiKey 或环境变量 IMA_OPENAPI_CLIENTID/APIKEY）`);
-      }
       if (!config.openapi.scriptPath || !fs.existsSync(config.openapi.scriptPath)) {
         errors.push(`知识库「${u.kbName}」publishMode=${mode}，但 ima_api.cjs 未找到: ${config.openapi.scriptPath || '(未配置)'}`);
+      } else {
+        // 凭证判断与真实调用同一套解析（显式 → 环境变量 → ima-skill 的 ~/.config/ima/config → 旧式文件），
+        // 不再要求必须写进 config.json
+        const cred = hasResolvableCredentials({
+          clientId: config.openapi.clientId,
+          apiKey: config.openapi.apiKey,
+          scriptPath: config.openapi.scriptPath,
+        });
+        if (!cred.ok) {
+          errors.push(`知识库「${u.kbName}」publishMode=${mode}，但 ima_api.cjs 解析不到凭证：${cred.reason}`);
+        } else {
+          log(`OpenAPI 凭证来源：${cred.source}`, 'DEBUG', 'CHECK');
+        }
       }
     }
   });
