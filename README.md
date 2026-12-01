@@ -39,16 +39,34 @@ node scripts/note-to-kb.cjs --file draft.md --kb-name "知识号名" --dry-run  
 
 打开 [IMA Agent Interface](https://ima.qq.com/agent-interface)，获取你的 **Client ID** 和 **API Key**。
 
-### 2. 安装技能
+### 2. 卸载官方 skill（务必先做）
+
+官方 `ima-skills` 与本技能**触发词完全相同**。两者同时安装时，智能体可能命中官方那份，用到过时的接口说明（不知道 `ima_kb_` 新 ID 格式、`220004`、`media_type=99` 文件夹等），表现为"明明装了新版还是报错"。所以安装前先把官方的 `ima-skill` 目录移走。
+
+```powershell
+# 1) 找出已安装的官方 ima-skill（常见智能体目录）
+foreach ($d in @(".jcode", ".claude", ".trae-cn", ".codex", ".config\opencode")) {
+  $p = Join-Path $HOME "$d\skills\ima-skill"
+  if (Test-Path $p) { "found: $p" }
+}
+
+# 2) 移到 skills 目录之外（不要直接删，便于回退；留在 skills 目录里仍会被加载）
+$stamp = Get-Date -Format yyyyMMdd
+Move-Item "$HOME\.jcode\skills\ima-skill" "$HOME\ima-skill.removed-$stamp" -ErrorAction SilentlyContinue
+```
+
+> 通过 clawhub 等包管理器安装的官方 skill，也可直接用其卸载命令；卸载后重新执行第 1 步，确认没有任何输出再继续。
+
+### 3. 安装技能
 
 ```powershell
 git clone https://github.com/Learnima/ima-skills.git
 Copy-Item -Recurse -Force "ima-skills/skills/nbder-ima-skill" "$HOME/.jcode/skills/nbder-ima-skill"
 ```
 
-> 只需安装本技能，不必再安装腾讯官方的 `ima-skills`。如果你用的不是 Jcode，把 `$HOME/.jcode/skills` 换成你智能体的 Skills 目录即可。旧的 `ima-skill` 目录只作为过渡回退被定位器识别，新安装一律用 `nbder-ima-skill`。
+> 只需安装本技能，不必再安装腾讯官方的 `ima-skills`。如果你用的不是 Jcode，把 `$HOME/.jcode/skills` 换成你智能体的 Skills 目录即可。旧的 `ima-skill` 目录名只在定位器里作为过渡回退保留，**不是**让它和新技能共存。
 
-### 3. 配置凭证
+### 4. 配置凭证
 
 支持三种方式，按需选择。
 
@@ -107,7 +125,7 @@ Set-Content -NoNewline "$HOME/.config/ima/api_key" "your_api_key"
 
 > 凭证优先级：显式传入 > 环境变量 > config 文件指定 profile > config 文件 default 段 > 旧式文件
 
-### 4. 验证安装
+### 5. 验证安装
 
 ```powershell
 node -e "const m=require(process.env.USERPROFILE+'/.jcode/skills/nbder-ima-skill/meta.json'); if(m.version!=='1.1.10') process.exit(1); console.log(m.name,m.version)"
@@ -120,6 +138,11 @@ node -e "const m=require(process.env.USERPROFILE+'/.jcode/skills/nbder-ima-skill
 ## macOS / Linux 安装
 
 ```bash
+# 先卸载官方 skill（移到 skills 目录之外；原因见上文 Windows 步骤 2）
+for d in .jcode .claude .trae-cn .codex .config/opencode; do
+  [ -d "$HOME/$d/skills/ima-skill" ] && mv "$HOME/$d/skills/ima-skill" "$HOME/ima-skill.removed-$(date +%Y%m%d)"
+done
+
 git clone https://github.com/Learnima/ima-skills.git
 mkdir -p ~/.jcode/skills
 cp -R ima-skills/skills/nbder-ima-skill ~/.jcode/skills/nbder-ima-skill

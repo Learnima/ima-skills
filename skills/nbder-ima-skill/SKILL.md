@@ -33,6 +33,8 @@ metadata:
 
 基于腾讯官方 `ima-skills` 的二次开发版本：凭证、接口路径与目录结构保持兼容，**客户端只需安装本技能，不必再安装官方包**。更新走本仓库 `git pull` 后复制整个目录；`meta.json` 已关闭"跟随官方 skill 版本自动更新"，避免把用户引导回官方包。
 
+> **安装前必须先卸载官方 `ima-skill`**：两者触发词完全相同，共存时智能体可能命中官方那份，用到过时的接口说明（不知道 `ima_kb_` ID 格式 / `220004` / `media_type=99` 文件夹），出现"装了新版仍报错"。把旧的 `ima-skill` 目录移到 skills 目录**之外**（留在里面仍会被加载）。步骤见仓库 README「卸载官方 skill」。
+
 Unified IMA OpenAPI skill. Currently supports: **notes**, **knowledge-base**.
 
 ## ⛔ 全局规则 — 执行任何操作前阅读

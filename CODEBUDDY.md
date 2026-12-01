@@ -9,7 +9,7 @@ A collection of installable agent **Skills**, not an application. There is no `p
 - Runtime requirement: Node.js >= 18 (uses built-in `fetch`), declared in `skills/nbder-ima-skill/meta.json` → `required_binaries`.
 - `skills/nbder-skill-creator` additionally needs Python 3 + PyYAML (`quick_validate.py`); `run_eval.py` / `run_loop.py` invoke the `claude` CLI as a subprocess.
 - `skills/ima-kb-ops` has no deps of its own: it `require()`s `nbder-ima-skill`'s `ima_api.cjs` at runtime (see Cross-skill coupling).
-- Skills are **installed by copying the entire directory** into an agent's skills dir (`~/.jcode/skills/`, `~/.claude/skills/`, etc.). Copy all of `nbder-ima-skill/`, never just `SKILL.md` — the submodules and scripts are required at runtime (README.md). Clients install only `nbder-ima-skill`; the official Tencent `ima-skills` package is not required.
+- Skills are **installed by copying the entire directory** into an agent's skills dir (`~/.jcode/skills/`, `~/.claude/skills/`, etc.). Copy all of `nbder-ima-skill/`, never just `SKILL.md` — the submodules and scripts are required at runtime (README.md). Clients install only `nbder-ima-skill`; the official Tencent `ima-skills` package is not required and **must be uninstalled first** (moved out of the skills dir) — identical trigger phrases mean the agent may pick the stale official copy. README step 2 documents this; keep that step and the SKILL.md warning in sync.
 
 ## Layout
 
