@@ -5,15 +5,16 @@
 **支持能力**：
 
 - 笔记 — 搜索、读取、创建、追加内容
-- 知识库 — 上传文件、收藏网页、搜索浏览内容
+- 知识库 — 上传文件、收藏网页、搜索浏览内容、按标签筛选
+- 知识库管理 — 给文件打标签、标签的查看/重命名/删除（已实测）；创建知识库或文件夹、重命名、置顶、移动文件、修改权限（仅文档，未实测）
 
-**版本**：`nbder-ima-skill` 1.1.10（基于官方 1.1.10 的二次开发，接口与凭证兼容）
+**版本**：`nbder-ima-skill` 1.1.10（基于官方 1.1.10 的二次开发，接口与凭证兼容；2026-12-04 并入官方 1.1.10 文档之外的 15 个扩展接口，版本号仍跟随上游）
 
 ## 仓库内技能
 
 | 技能 | 作用 | 依赖 |
 | --- | --- | --- |
-| [`skills/nbder-ima-skill`](skills/nbder-ima-skill) | IMA OpenAPI 基础能力：笔记读写、知识库上传/搜索/浏览；基于官方二次开发，可独立安装 | Node.js 18+ |
+| [`skills/nbder-ima-skill`](skills/nbder-ima-skill) | IMA OpenAPI 基础能力：笔记读写、知识库上传/搜索/浏览、标签管理、知识库与权限管理；基于官方二次开发，可独立安装 | Node.js 18+ |
 | [`skills/ima-kb-ops`](skills/ima-kb-ops) | 知识库巡检（只读）、知识号运营摘要（只读）、笔记挂库 | `nbder-ima-skill`；巡检 publisher 时需 `nbder-ima-publisher` |
 | [`skills/nbder-ima-publisher`](skills/nbder-ima-publisher) | 知识号自动运营：选题 → AI 生成 → 定时发布 | `nbder-ima-skill`（openapi 模式） |
 | [`skills/nbder-skill-creator`](skills/nbder-skill-creator) | 创建/评估/优化 skill 的工具链 | Python 3 + PyYAML |

@@ -4,6 +4,8 @@ description: |
   基于腾讯官方 ima-skills 二次开发的 IMA OpenAPI 技能，可独立安装，无需另装官方包。支持笔记管理和知识库操作。
   当用户提到知识库、资料库、笔记、备忘录、记事，或者想要上传文件、添加网页到知识库、
   搜索知识库内容、搜索/浏览/创建/编辑笔记时，使用此 skill。
+  管理知识库及其内容时也使用此 skill：给文件打标签或管理标签、按标签筛选、创建知识库或文件夹、
+  重命名、置顶、移动文件、修改知识库权限、加入知识库。
   即使用户没有明确说"知识库"或"笔记"，只要意图涉及文件上传到知识库、网页收藏、
   知识搜索、个人文档存取（如"帮我记一下"、"搜一下知识库里有没有XX"），也应触发此 skill。
 metadata:
@@ -45,6 +47,7 @@ Unified IMA OpenAPI skill. Currently supports: **notes**, **knowledge-base**.
 4. **失败即停：** 任一前置检查、上传或写入接口失败时停止后续依赖步骤，按接口响应中的 `msg` 向用户说明，不用原始 URL 或未校验文件兜底。知识库相关接口返回 `220004` 表示 `knowledge_base_id` 为旧格式或已失效（当前格式 `ima_kb_XXXXXXXX`），需用 `search_knowledge_base` 重新获取，不要用旧 ID 重试。
 5. **UTF-8 编码（notes 写入）：** 调用 `import_doc`/`append_doc` 前，`content`、`title` 等所有字符串字段必须校验为合法 UTF-8，否则内容会不可逆乱码。详见 [Detailed UTF-8 Encoding Rules](#detailed-utf-8-encoding-rules)。
 6. **PowerShell 5.1：** 如果运行在 PowerShell，首次 API 调用前检测版本；PS 5.1 请求 Body 必须使用 UTF-8 字节数组。详见 [PowerShell 5.1 环境检测](#powershell-51-environment-detection)。
+7. **知识库管理类写操作：** 标签、文件夹、重命名、移动、权限接口没有对应的删除或撤销接口（只有标签可以删除）。执行前按 `knowledge-base/SKILL.md` 的「管理类写操作安全门」确认目标、角色与用户意图；删除标签、重命名标签、跨知识库移动和权限修改必须先说明影响范围并得到用户确认。
 
 ## 模块决策表
 
@@ -53,6 +56,7 @@ Unified IMA OpenAPI skill. Currently supports: **notes**, **knowledge-base**.
 | 搜索笔记、浏览笔记本、获取笔记内容、创建笔记、追加内容、插入图片到笔记                 | notes          | `notes/SKILL.md`          |
 | 上传文件、添加网页链接、搜索知识库、浏览知识库内容、获取知识库信息、获取可添加的知识库列表 | knowledge-base | `knowledge-base/SKILL.md` |
 | 查看原文、分析原文、导出原文（需要 media_id）                                              | knowledge-base | `knowledge-base/SKILL.md` |
+| 给文件打标签、管理标签、按标签筛选、创建知识库或文件夹、重命名、置顶、移动文件、修改权限、加入知识库 | knowledge-base | `knowledge-base/SKILL.md` |
 
 ### ⚠️ 易混淆场景
 
