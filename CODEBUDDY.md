@@ -19,7 +19,7 @@ skills/nbder-ima-skill/                  # main product: IMA OpenAPI skill (note
   ima_api.cjs                     # single API gateway (CLI + require-able module)
   meta.json                       # version + required_binaries (runtime version source of truth)
   notes/                          # SKILL.md, references/api.md, scripts/ (note-images.cjs)
-  knowledge-base/                 # SKILL.md, references/api.md, scripts/ (preflight, COS upload, count)
+  knowledge-base/                 # SKILL.md, references/api.md (+ tag.md / manage.md / permission.md: extension APIs merged from ima-knowledge on 2026-12-04), scripts/ (preflight, COS upload, count)
 skills/nbder-ima-publisher/       # automated "knowledge account" publisher (v2.x), separate skill
   SKILL.md, README.md, CHANGELOG.md, config.json.example
   scripts/                        # publish.cjs, scheduler.cjs, count-kb.cjs, test-*.cjs, enable.sh
@@ -140,6 +140,9 @@ Upstream official docs lag; nbder-ima-skill carries the observed shapes in `api.
 - `knowledge_base_id` is now `ima_kb_XXXXXXXX`; old base64-style ids return `code=220004`. `publisher/topics.json` was migrated to the new id on 2026-12-02 (`ima_kb_x8iWHMZ7`) and `publisher-state.json`'s `byKb` key was renamed with the cursor corrected to `last_index=2` (topics 0/1/2 already exist in the KB); pre-migration copies are `publisher/*.bak-20261202`.
 - `search_knowledge_base` items are `{kb_id, kb_name, cover_url, member_count, content_count, description, creator, role_type, base_type}` — not `{id, name}`. `content_count`/`member_count` are numeric strings.
 - `get_knowledge_list` items are `{media_id, media_type, parent_folder_id, tags, title}`; folders are `media_type=99` with `media_id=folder_xxx` (no `folder_id` key); root items have `parent_folder_id === knowledge_base_id`. `current_path[].file_number/folder_number` are `"0"` strings and unusable for counts. Titles are truncated to ~40 chars with `..`/`...`; IMA appends `_YYMMDDHHmmss_N.` to duplicate titles (rules.cjs `normalizeTitle` strips it).
+- **The official 1.1.10 docs are not the full API.** 15 more endpoints (merged 2026-12-04 from the ima sandbox skill `ima-knowledge`) live in `knowledge-base/references/tag.md` (5 tag APIs), `manage.md` (create/update KB, create folder, rename, top, move), `permission.md` (3), plus `search_knowledge_base_in_square` in `api.md` §11. Verification status is stated at the top of each file: tags fully verified with a transient tag (state restored); manage + permission **unverified** (they create undeletable content). `export_media_for_ima_sandbox` is sandbox-only (`220030` with a normal key) and deliberately not offered.
+- Observed 2026-12-04: `get_knowledge_list` takes `tags` (any-of match, case-sensitive, **KB-wide — `folder_id` is ignored**, subfolder entries are returned) plus name double-check params `knowledge_base_name` / `folder_name` (mismatch → `220001`, no data). `search_knowledge` works without `cursor` and returns only `info_list` (no pagination fields). `search_knowledge_base` accepts `knowledge_base_id` (with `query: ""`) and its `role_type` (创建者/管理员/普通成员) gates writes. Tag names are 1–25 chars (`code=51` otherwise); `tag_list` requires `limit`.
+- `ima-kb-ops/lib/ima-client.cjs` `listKnowledgeItems()` still sends only `knowledge_base_id`/`cursor`/`limit`/`folder_id` — the `tags` filter is not wired through to audit/summary yet.
 
 ### Publisher data flow
 
@@ -154,6 +157,7 @@ Upstream official docs lag; nbder-ima-skill carries the observed shapes in `api.
 - notes vs knowledge-base routing: `append_doc` is a sensitive, irreversible operation — if the target note is not explicit, ask. Ambiguous "帮我记一下" must be clarified.
 - **Note images (1.1.10)**: handled only by the notes module via `notes/scripts/note-images.cjs`, never through knowledge-base `create_media`/`add_knowledge`/`get_media_info`. Original file must be < 3 MiB, PNG/JPEG/WebP, with real-signature/MIME consistency; mixed Markdown is split into text+one-image batches, preflight all images before any `append_doc`, stop on first failed batch.
 - Never expose `knowledge_base_id` / `media_id` / `folder_id` / `note_id` to end users; note bodies are private in group chats.
+- **Management write gate** (`knowledge-base/SKILL.md` §管理类写操作安全门, root rule 7): for tag/manage/permission writes — confirm target + `role_type` (普通成员 → refuse), always pass the name double-check params and stop on `220001` instead of dropping them, act only on an explicit user request, and preview the blast radius (counts via `tag_list` / `get_knowledge_list tags=[…]`) before `tag_delete`, `tag_rename`, cross-KB moves or permission changes. There is no delete/undo API for KBs, folders or files — never invent one; tell the user to use the ima client. IDs are passed verbatim.
 - **ima-kb-ops write safety**: `audit.cjs` / `summary.cjs` never call a write endpoint; `note-to-kb.cjs` is the only writer. It validates the target KB (`get_knowledge_base`) **before** `import_doc`, so a `220004` stale id cannot leave an orphan note; if `add_knowledge` fails after the note was created it emits the `note_id` plus the exact `--note-id` retry command. `import_doc` is called without `title` (`ImportNoteReq` has no such field) — the title comes from the H1, which `note-content.cjs` prepends when missing.
 - **No `process.exit()` in ima-kb-ops scripts**: on Windows with redirected pipes it can hit a libuv assertion (`Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)`, exit `0xC0000409`). Set `process.exitCode` and let the event loop drain.
 
@@ -161,7 +165,7 @@ Upstream official docs lag; nbder-ima-skill carries the observed shapes in `api.
 
 - `README.md` — install, credential setup (3 methods + multi-profile), verification, update.
 - `skills/nbder-ima-skill/SKILL.md` — routing, 全局规则, credential priority, API template, error model, update check, detailed UTF-8 / PowerShell rules.
-- `skills/nbder-ima-skill/{notes,knowledge-base}/SKILL.md` + `references/api.md` — endpoint decision tables, enums, pagination, error codes.
+- `skills/nbder-ima-skill/{notes,knowledge-base}/SKILL.md` + `references/api.md` — endpoint decision tables, enums, pagination, error codes; `knowledge-base/references/{tag,manage,permission}.md` — extension APIs (verification status in each file header).
 - `skills/nbder-ima-publisher/SKILL.md` — full publisher workflow, CLI, config, prompt templates, troubleshooting; `references/` for troubleshooting, error codes, KB configuration, workflow review; `CHANGELOG.md` for v2.x history.
 - `skills/ima-kb-ops/SKILL.md` — decision table (audit / summary / note-to-kb), rule table with severities, CLI flags, exit codes, and the observed-vs-documented API shapes.
 - `skills/nbder-skill-creator/SKILL.md` — eval/benchmark/description-optimization loop; `agents/*.md` for grader/comparator/analyzer; `references/schemas.md` for eval JSON schemas.

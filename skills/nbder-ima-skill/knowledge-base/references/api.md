@@ -1,6 +1,6 @@
 # IMA知识库 API
 
-> 本文档是 IMA 知识库 OpenAPI 的完整参考。所有接口均为 HTTP POST + JSON，Base URL `https://ima.qq.com`。
+> 本文档覆盖官方 ima-skills 1.1.10 文档中的知识库接口，并补充 2026-12 的实测结果。标签、知识库与文件管理、权限三组扩展接口不在官方 1.1.10 文档里，分别见 [`tag.md`](tag.md)、[`manage.md`](manage.md)、[`permission.md`](permission.md)。所有接口均为 HTTP POST + JSON，Base URL `https://ima.qq.com`。
 
 ## 目录
 
@@ -18,6 +18,8 @@
   - [8. check_repeated_names — 检查文件名重复](#8-检查文件名重复)
   - [9. import_urls — 导入 URL（网页/微信文章）](#9-导入-url)
   - [10. get_media_info — 获取媒体信息（查看/导出原文）](#10-获取媒体信息)
+  - [11. search_knowledge_base_in_square — 搜索公开广场的知识库](#11-搜索公开广场的知识库)
+- [扩展接口（标签 / 知识库与文件管理 / 权限）](#扩展接口标签--知识库与文件管理--权限)
 - [文件夹说明](#文件夹说明)
 - [Preflight Check（文件类型检测）](#preflight-check)
 - [URL Type Detection（URL 类型识别）](#url-type-detection)
@@ -104,6 +106,10 @@ node ima_api.cjs "openapi/wiki/v1/search_knowledge" '{
 | 根目录条目的 `parent_folder_id` | 未说明 | **等于 `knowledge_base_id`**，不是空字符串 |
 | `current_path[].file_number` / `folder_number` | int64 | 实测恒为 `"0"` 字符串，不能用来计数 |
 | 列表里的 `title` | 完整标题 | 长标题截断为约 40 字 + `..`；重名条目会被系统追加 `_YYMMDDHHmmss_N.` 后缀（如 `_260911000046_1.`） |
+| `get_knowledge_list` 请求参数（2026-12-04） | `cursor` / `limit` / `knowledge_base_id` / `folder_id` | 另支持 `tags`（按标签筛选，**范围是整个知识库**，`folder_id` 被忽略，子文件夹内的条目也会返回；空数组等于不筛选）、`knowledge_base_name`、`folder_name`（名称二次校验，不匹配返回 `220001`） |
+| `search_knowledge` 的 `cursor` 与分页字段（2026-12-04） | `cursor` 必填；返回 `is_end` / `next_cursor` | `cursor` 可以省略；响应里只有 `info_list`，没有 `is_end` / `next_cursor`。条目字段为 `{ media_id, title, parent_folder_id, highlight_content, media_type }` |
+| `search_knowledge_base` 请求参数（2026-12-04） | `query` / `cursor` / `limit` | 另支持 `knowledge_base_id`：按 ID 取单个知识库的信息，此时 `query` 传空字符串 |
+| 接口范围（2026-12-04） | 本文的 10 个接口 | 官方 1.1.10 文档不是接口全集：另有标签 5 个、知识库与文件管理 6 个、权限 3 个、公开广场搜索 1 个，见 [`tag.md`](tag.md)、[`manage.md`](manage.md)、[`permission.md`](permission.md) 与本文第 11 节 |
 
 解析响应时两种形状都兼容（`kb_id || id`、`kb_name || name`），文档更新后也不会坏。
 
@@ -123,6 +129,12 @@ node ima_api.cjs "openapi/wiki/v1/search_knowledge" '{
 | 「获取可添加的知识库列表」           | [get_addable_knowledge_base_list](#7-获取可添加的知识库列表)                                           |
 | 「检查文件名是否重复」               | [check_repeated_names](#8-检查文件名重复)                                                 |
 | 「查看原文」「分析原文」「导出原文」 | [get_media_info](#10-获取媒体信息)                                                       |
+| 「按标签筛选知识库内容」 | [get_knowledge_list](#4-浏览知识库内容)（传 `tags`） |
+| 「按 ID 获取知识库信息」「确认自己在知识库中的角色」 | [search_knowledge_base](#6-搜索知识库列表)（传 `knowledge_base_id`） |
+| 「发现公开广场上的知识库」 | [search_knowledge_base_in_square](#11-搜索公开广场的知识库) |
+| 「给文件打标签」「标签的增删改查」 | [`tag.md`](tag.md) |
+| 「创建知识库」「修改知识库信息」「创建文件夹」「重命名」「置顶」「移动文件」 | [`manage.md`](manage.md) |
+| 「修改知识库权限」「加入知识库」「修改文件访问状态」 | [`permission.md`](permission.md) |
 
 ---
 
@@ -148,7 +160,7 @@ node ima_api.cjs "openapi/wiki/v1/search_knowledge" '{
 | `media_type`       | int32    | 媒体类型（见 MediaType 枚举；`99` = 文件夹）                |
 | `title`            | string   | 标题（列表接口会截断长标题）                               |
 | `parent_folder_id` | string   | 所属文件夹 ID；根目录条目此处等于 `knowledge_base_id`       |
-| `tags`             | string[] | 标签                                                       |
+| `tags`             | string[] | 标签（文件夹条目恒为空数组；文件、笔记条目可能有值，可用请求参数 `tags` 筛选） |
 
 ### FolderInfo（面包屑中的文件夹）
 
@@ -194,6 +206,9 @@ node ima_api.cjs "openapi/wiki/v1/search_knowledge" '{
 | `title`             | string | 标题                       |
 | `parent_folder_id`  | string | 所属文件夹 ID              |
 | `highlight_content` | string | 高亮内容（内容匹配时返回） |
+| `media_type`        | int32  | 媒体类型（见 MediaType 枚举；2026-12-04 实测返回） |
+
+> 实测 `search_knowledge` 的响应只有 `info_list`，没有 `is_end` / `next_cursor`，不要依赖这两个字段判断是否还有下一页。
 
 ### ContentInfo（内容信息）
 
@@ -269,6 +284,9 @@ node ima_api.cjs "openapi/wiki/v1/search_knowledge" '{
 | 14  | Xmind          | `application/x-xmind` / `application/vnd.xmind.workbook` / `application/zip`                                  |
 | 15  | 录音           | `audio/mpeg`(mp3), `audio/x-m4a`(m4a), `audio/wav`(wav), `audio/aac`(aac)                                     |
 | 16  | 视频解析       | **不支持通过 skill 添加**。Bilibili/YouTube等仅支持在 ima 桌面端内添加进知识库                                |
+| 17  | 对话           | 仅出现在返回里（取值来自 ima-knowledge 文档）                                                               |
+| 18  | 视频           | 仅出现在返回里（取值来自 ima-knowledge 文档）                                                               |
+| 19  | 播客           | 仅出现在返回里（取值来自 ima-knowledge 文档）                                                               |
 | 20  | HTML           | `text/html`（.html 文件上传）                                                                          |
 | 21  | EPUB           | `application/epub+zip`（.epub 文件上传）                                                               |
 | 99  | 文件夹         | 仅出现在 `get_knowledge_list` / `search_knowledge` 的返回里，`media_id` 形如 `folder_xxx`，用作 `folder_id` |
@@ -361,6 +379,9 @@ POST /openapi/wiki/v1/get_knowledge_list
 | `limit`             | uint64 | 是   | 数量限制（1-50）              |
 | `knowledge_base_id` | string | 是   | 知识库 ID                     |
 | `folder_id`         | string | 否   | 文件夹 ID（省略则列出根目录） |
+| `tags`              | string[] | 否 | 按标签筛选（2026-12-04 实测，官方文档未列）。传入后**范围是整个知识库**：`folder_id` 被忽略，子文件夹内带该标签的条目也会返回。多个标签是「任一满足」，不存在的标签名不影响结果；标签名区分大小写，精确匹配。传空数组等于不筛选 |
+| `knowledge_base_name` | string | 否 | 知识库名称，用于二次校验（2026-12-04 实测）。与 `knowledge_base_id` 不匹配时返回 `220001 知识库名称不匹配`，不返回任何条目 |
+| `folder_name`       | string | 否   | 文件夹名称，用于二次校验（2026-12-04 实测）。与 `folder_id` 不匹配时返回 `220001 文件夹名称不匹配` |
 
 #### 返回字段
 
@@ -370,7 +391,28 @@ POST /openapi/wiki/v1/get_knowledge_list
 | `is_end`         | bool            | 是否到达列表末尾                         |
 | `next_cursor`    | string          | 下页游标                               |
 | `current_path`   | FolderInfo[]    | 当前路径（面包屑）                     |
-| `searched_tags`  | string[]        | 实测另返回此字段，可忽略               |
+| `searched_tags`  | string[]        | 实测另返回此字段，恒为空数组，可忽略               |
+
+```bash
+# 浏览指定文件夹，同时用名称做二次校验
+ima_api "openapi/wiki/v1/get_knowledge_list" '{
+  "knowledge_base_id": "<kb_id>",
+  "knowledge_base_name": "产品文档库",
+  "folder_id": "<folder_id>",
+  "folder_name": "会议纪要",
+  "cursor": "",
+  "limit": 20
+}'
+
+# 按标签筛选（整个知识库范围内带「需求」或「排期」标签的条目）
+ima_api "openapi/wiki/v1/get_knowledge_list" '{
+  "knowledge_base_id": "<kb_id>",
+  "knowledge_base_name": "产品文档库",
+  "tags": ["需求", "排期"],
+  "cursor": "",
+  "limit": 50
+}'
+```
 
 ---
 
@@ -383,16 +425,17 @@ POST /openapi/wiki/v1/search_knowledge
 | 字段                | 类型   | 必填 | 说明                 |
 | ------------------- | ------ | ---- | -------------------- |
 | `query`             | string | 是   | 搜索关键词           |
-| `cursor`            | string | 是   | 游标，首次传空字符串 |
 | `knowledge_base_id` | string | 是   | 知识库 ID            |
+| `cursor`            | string | 否   | 游标，首次传空字符串。实测可以省略，传与不传结果相同 |
+| `knowledge_base_name` | string | 否 | 知识库名称，用于二次校验（2026-12-04 实测）。不匹配时返回 `220001 知识库名称不匹配` |
 
 #### 返回字段
 
-| 字段          | 类型                    | 说明                                                                     |
-| ------------- | ----------------------- | ------------------------------------------------------------------------ |
-| `info_list`   | SearchedKnowledgeInfo[] | 搜索结果（`media_id`, `title`, `parent_folder_id`, `highlight_content`） |
-| `is_end`      | bool                    | 是否到达列表末尾                                                         |
-| `next_cursor` | string                  | 下页游标                                                                 |
+| 字段        | 类型                    | 说明                                                                     |
+| ----------- | ----------------------- | ------------------------------------------------------------------------ |
+| `info_list` | SearchedKnowledgeInfo[] | 搜索结果（`media_id`, `title`, `parent_folder_id`, `highlight_content`, `media_type`） |
+
+实测响应只有 `info_list`，没有 `is_end` / `next_cursor`（官方文档列出了这两个字段）。
 
 ---
 
@@ -404,9 +447,10 @@ POST /openapi/wiki/v1/search_knowledge_base
 
 | 字段     | 类型   | 必填 | 说明                 |
 | -------- | ------ | ---- | -------------------- |
-| `query`  | string | 是   | 搜索关键词           |
+| `query`  | string | 是   | 搜索关键词，传空字符串时列出用户的所有知识库           |
 | `cursor` | string | 是   | 游标，首次传空字符串 |
 | `limit`  | uint64 | 是   | 数量限制（1-20）     |
+| `knowledge_base_id` | string | 否 | 按 ID 取单个知识库的信息（2026-12-04 实测，官方文档未列）。此时 `query` 传空字符串，返回的条目带 `role_type`，可用来确认当前账号在该库中的角色 |
 
 #### 返回字段
 
@@ -415,6 +459,8 @@ POST /openapi/wiki/v1/search_knowledge_base
 | `info_list`   | SearchedKnowledgeBaseInfo[] | 搜索结果（实测字段 `kb_id`, `kb_name`, `content_count`, `member_count`；兼容旧 `id`, `name`） |
 | `is_end`      | bool                        | 是否到达列表末尾                      |
 | `next_cursor` | string                      | 下页游标                              |
+
+`role_type` 实测取值有「创建者」「管理员」「普通成员」。执行标签、管理、权限类的写操作前，先用它确认角色：只有创建者、协作成员、管理员可以写入，是「普通成员」时不要调用写接口。
 
 ---
 
@@ -587,6 +633,62 @@ POST /openapi/wiki/v1/get_media_info
 
 ---
 
+### 11. 搜索公开广场的知识库
+
+POST /openapi/wiki/v1/search_knowledge_base_in_square
+
+**触发场景**：按关键词查找用户尚未加入的公开知识库。与 `search_knowledge_base` 不同，这里搜索的是知识库广场。参数定义取自 ima-knowledge 文档，2026-12-04 实测可用。
+
+#### 请求参数
+
+| 字段     | 类型   | 必填 | 说明                 |
+| -------- | ------ | ---- | -------------------- |
+| `question` | string | 是   | 搜索关键词           |
+| `cursor` | string | 是   | 游标，首次传空字符串 |
+| `limit`  | uint64 | 是   | 数量限制（1-20）     |
+
+#### 返回字段
+
+| 字段          | 类型 | 说明 |
+| ------------- | ---- | ---- |
+| `items` | SquareKnowledgeBaseInfo[] | 搜索结果 |
+| `next_cursor` | string | 下页游标；**为空表示没有更多数据** |
+
+SquareKnowledgeBaseInfo：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `kb_id` | string | 知识库 ID |
+| `kb_name` | string | 知识库名称 |
+| `member_count` | string | 加入人数（数字字符串） |
+| `content_count` | string | 内容数量（数字字符串） |
+| `creator` | string | 创建者名称 |
+| `match_reasons` | int32[] | 匹配原因：`0` 未定义、`1` 匹配知识库名称、`2` 匹配简介、`3` 匹配创建者名称、`4` 匹配媒体标题 |
+
+此接口没有 `is_end` 字段，以 `next_cursor` 为空作为翻页终止条件，与其他接口不同。
+
+```bash
+ima_api "openapi/wiki/v1/search_knowledge_base_in_square" '{"question": "产品设计", "cursor": "", "limit": 20}'
+```
+
+---
+
+## 扩展接口（标签 / 知识库与文件管理 / 权限）
+
+以下接口不在官方 ima-skills 1.1.10 的文档里，参数定义取自 ima 官方沙箱技能 `ima-knowledge`，各自有独立的参考文档：
+
+| 文档 | 接口 | 实测情况 |
+| --- | --- | --- |
+| [`tag.md`](tag.md) | `tag_add`、`tag_remove`、`tag_list`、`tag_rename`、`tag_delete` | 2026-12-04 完整验证（新建、重命名、移除、删除） |
+| [`manage.md`](manage.md) | `create_knowledge_base`、`update_knowledge_base_basic_info`、`create_folder`、`rename_knowledge`、`set_knowledge_top`、`move_knowledge` | 未实测 |
+| [`permission.md`](permission.md) | `update_knowledge_base_permission`、`join_knowledge`、`update_knowledge_access_status` | 未实测 |
+
+执行这些接口前，先读 [`../SKILL.md`](../SKILL.md) 的「管理类写操作安全门」。
+
+ima-knowledge 文档还列有 `export_media_for_ima_sandbox`（导出媒体）。用普通 API Key 调用返回 `220030 无权限访问该接口`，只限 ima 沙箱使用，本技能不提供；导出原文请用 `get_media_info`。
+
+---
+
 ## 文件夹说明
 
 知识库内容以文件夹层级结构组织。文件夹是一种特殊的知识条目：
@@ -685,6 +787,11 @@ node "$SKILL_DIR/knowledge-base/scripts/preflight-check.cjs" --file downloaded_f
 3. 将返回的 `next_cursor` 作为下次请求的 `cursor`
 4. `is_end = true` 时停止翻页
 
+例外：
+
+- `search_knowledge` 实测不返回分页字段，调用一次即可
+- `search_knowledge_base_in_square` 没有 `is_end`，以 `next_cursor` 为空作为终止条件
+
 ---
 
 ## 错误码
@@ -703,6 +810,9 @@ node "$SKILL_DIR/knowledge-base/scripts/preflight-check.cjs" --file downloaded_f
 | 110030 | 无权限       | 确认操作权限             |
 | 200002 | 鉴权失败     | 检查 Client ID / API Key 是否正确，或用 `--debug` 查看凭证来源 |
 | 220004 | knowledge_base_id 失效或为旧格式 | **不要用该 ID 重试**。当前格式为 `ima_kb_XXXXXXXX`；用 `search_knowledge_base` 按名称重新获取后再调用 |
+| 51 | 参数校验失败 | 按 `msg` 调整参数。实测标签名不在 1–25 个字符内时返回此码 |
+| 220001 | 参数错误，或名称二次校验不匹配 | 看 `msg`：`知识库名称不匹配` / `文件夹名称不匹配` / `文件名称不匹配` 表示传入的名称与 ID 不是同一个对象，重新核对后再调用；`参数错误` 表示缺了必填参数（如 `tag_list` 不传 `limit`） |
+| 220030 | 无权限 | 两种情况：接口未对当前 API Key 开放（如 `export_media_for_ima_sandbox`，实测），或当前账号在该知识库中是普通成员却执行了写操作（来自 ima-knowledge 文档，未实测） |
 
 ### 错误处理流程
 

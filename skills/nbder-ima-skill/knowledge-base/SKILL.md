@@ -1,6 +1,6 @@
 # Knowledge Base (知识库)
 
-API base path: `openapi/wiki/v1` — 完整数据结构和接口参数详见 `references/api.md`。
+API base path: `openapi/wiki/v1` — 完整数据结构和接口参数详见 `references/api.md`；标签、知识库与文件管理、权限三组扩展接口分别见 `references/tag.md`、`references/manage.md`、`references/permission.md`。
 
 ## 接口决策表
 
@@ -13,9 +13,15 @@ API base path: `openapi/wiki/v1` — 完整数据结构和接口参数详见 `re
 | 添加 URL（文件型）到知识库                    | `check_repeated_names` → 下载文件 → 走"上传文件"流程                   | URL 指向 PDF/Word/PPT 等文件时，按文件方式处理                                                     |
 | 检查文件名是否重复                            | `check_repeated_names`                                                 | `params[].name`，`params[].media_type`，`knowledge_base_id`，`folder_id`                           |
 | 获取知识库信息                                | `get_knowledge_base`                                                   | `ids`（1-20 个，不重复）                                                                           |
-| 浏览知识库内容列表 / 浏览文件夹               | `get_knowledge_list`                                                   | `knowledge_base_id`，`cursor`，`limit`(1~50)，可选 `folder_id`                                     |
-| 在知识库中搜索（含文件和文件夹）              | `search_knowledge`                                                     | `query`，`knowledge_base_id`，`cursor`                                                             |
+| 浏览知识库内容列表 / 浏览文件夹               | `get_knowledge_list`                                                   | `knowledge_base_id`，`cursor`，`limit`(1~50)，可选 `folder_id`、`knowledge_base_name`、`folder_name` |
+| 按标签筛选知识库内容                          | `get_knowledge_list`                                                   | `tags`（多个标签任一满足；范围是整个知识库），`knowledge_base_id`，`cursor`，`limit`(1~50) |
+| 在知识库中搜索（含文件和文件夹）              | `search_knowledge`                                                     | `query`，`knowledge_base_id`，可选 `knowledge_base_name`                                             |
 | 按关键词查找知识库（用户知道名字但不知道 ID） | `search_knowledge_base`                                                | `query`，`cursor`，`limit`(1~20)                                                                   |
+| 已有知识库 ID，要确认名称或自己在库中的角色   | `search_knowledge_base`                                                | `query: ""`，`knowledge_base_id`，`cursor`，`limit`(1~20)                                          |
+| 发现公开广场上的知识库                        | `search_knowledge_base_in_square`                                      | `question`，`cursor`，`limit`(1~20)                                                                |
+| 给文件打标签、移除标签、查看/重命名/删除标签  | `tag.md` 中的 5 个接口                                                  | 读取 `references/tag.md`；写操作前确认角色                                                         |
+| 创建知识库、修改知识库信息、创建文件夹、重命名、置顶、移动文件 | `manage.md` 中的 6 个接口                      | 读取 `references/manage.md`；写操作前确认角色                                                      |
+| 修改知识库权限、加入知识库、修改文件访问状态  | `permission.md` 中的 3 个接口                                           | 读取 `references/permission.md`；权限修改前必须让用户确认                                          |
 | 查看/了解自己有哪些知识库                     | `search_knowledge_base`（`query` 传空字符串）                          | `query: ""`，`cursor`，`limit`(1~20)                                                               |
 | 统计自己共有多少知识库                       | `scripts/count-knowledge-bases.cjs`                                   | 自动遍历全部游标分页；可选 `--profile <name>`                                                       |
 | 添加内容但**未指定**目标知识库                | `get_addable_knowledge_base_list` → 展示列表让用户选择                 | `cursor`，`limit`(1~50)                                                                            |
@@ -47,6 +53,19 @@ API base path: `openapi/wiki/v1` — 完整数据结构和接口参数详见 `re
 4. **完成写入：** 仅在 COS 上传成功后调用 `add_knowledge`，并再次检查业务响应 `code=0`；任一步失败向用户报告 `msg` 并停止。
 
 `preflight-check.cjs` 只负责上传前原始文件校验，不转码、不压缩、不重编码；`cos-upload.cjs` 只负责二进制上传，不能替代预检。
+
+### ⛔ 管理类写操作安全门（标签 / 文件夹 / 移动 / 权限）
+
+适用于 `tag.md`、`manage.md`、`permission.md` 中的全部写接口。这些接口多数无法撤回，执行前依次满足：
+
+1. **确认目标与角色。** 用 `search_knowledge_base` 传 `knowledge_base_id` 取回该库，核对 `kb_name` 与用户所说一致，并查看 `role_type`。是「普通成员」时不要调用写接口，直接告知用户没有权限。
+2. **带上名称做二次校验。** 知道名称时必须传接口对应的知识库、文件夹或文件名称参数（`kb_name`、`knowledge_base_name`、`folder_name`、`item_name`、`current_name` 等，见各接口文档）。返回 `220001`（名称不匹配）时停下来重新定位，不要省略参数重试。
+3. **确认用户意图。** 创建知识库、创建文件夹、移动、修改权限、重命名标签、删除标签，只有在用户明确要求时才执行；用户没有明说时先说明要做什么，得到同意后再调用。
+4. **说明影响范围。** `tag_delete` 会解除整个知识库中该标签与所有文件的关联；`tag_rename` 在新名称已存在时会把两组标签合并；跨知识库移动和权限修改会影响其他成员。调用前先查出受影响的文件数量或对象（`tag_list`、`get_knowledge_list` 传 `tags`），告诉用户并得到确认。
+5. **没有删除接口。** 知识库、文件夹、文件都无法通过 API 删除，移动和重命名也没有撤销接口。用户要求删除时，告知需要在 ima 客户端中手动操作，不要寻找或构造删除接口。
+6. **ID 原样使用。** `id`、`knowledge_base_id`、`media_id`、`folder_id` 必须原样传入其他接口返回的值，不要去掉前缀、截取或改写。
+
+`manage.md` 与 `permission.md` 中的接口尚未实测，首次使用时先向用户说明这一点。
 
 ### 上传文件到知识库
 
@@ -250,21 +269,30 @@ ima_api "openapi/wiki/v1/get_knowledge_base" '{"ids": ["<kb_id>"]}'
 # 根目录
 ima_api "openapi/wiki/v1/get_knowledge_list" '{"knowledge_base_id": "<kb_id>", "cursor": "", "limit": 20}'
 
-# 指定文件夹
-ima_api "openapi/wiki/v1/get_knowledge_list" '{"knowledge_base_id": "<kb_id>", "folder_id": "<folder_id>", "cursor": "", "limit": 20}'
+# 指定文件夹（可用名称做二次校验：名称与 ID 不匹配时返回 220001，不会返回数据）
+ima_api "openapi/wiki/v1/get_knowledge_list" '{"knowledge_base_id": "<kb_id>", "folder_id": "<folder_id>", "folder_name": "会议纪要", "cursor": "", "limit": 20}'
+
+# 按标签筛选（整个知识库范围内带「需求」标签的条目；多个标签任一满足）
+ima_api "openapi/wiki/v1/get_knowledge_list" '{"knowledge_base_id": "<kb_id>", "tags": ["需求"], "cursor": "", "limit": 50}'
 # 翻页：用 next_cursor，is_end=true 时停止
 ```
 
 ### 搜索知识库内容 / 搜索知识库列表
 
 ```bash
-ima_api "openapi/wiki/v1/search_knowledge" '{"query": "关键词", "knowledge_base_id": "<kb_id>", "cursor": ""}'
+ima_api "openapi/wiki/v1/search_knowledge" '{"query": "关键词", "knowledge_base_id": "<kb_id>"}'
 
 # 搜索知识库列表（按名称）
 ima_api "openapi/wiki/v1/search_knowledge_base" '{"query": "关键词", "cursor": "", "limit": 20}'
 
 # 查看所有知识库
 ima_api "openapi/wiki/v1/search_knowledge_base" '{"query": "", "cursor": "", "limit": 20}'
+
+# 已有知识库 ID：确认名称与自己的角色（role_type）
+ima_api "openapi/wiki/v1/search_knowledge_base" '{"query": "", "knowledge_base_id": "<kb_id>", "cursor": "", "limit": 20}'
+
+# 发现公开广场上的知识库（next_cursor 为空表示没有更多）
+ima_api "openapi/wiki/v1/search_knowledge_base_in_square" '{"question": "关键词", "cursor": "", "limit": 20}'
 ```
 
 ### 统计知识库总数
@@ -382,6 +410,9 @@ response-content-type=application/octet-stream&response-content-disposition=atta
 - **文件夹是知识条目的一种**：`get_knowledge_list` / `search_knowledge` 返回里 `media_type=99` 即文件夹，取其 `media_id` 当 `folder_id`
 - `search_knowledge_base` 的条目字段是 `kb_id` / `kb_name`（兼容 `id` / `name`），并带 `content_count` / `member_count` / `description`，展示知识库列表时可直接用
 - 列表接口会把长标题截断成约 40 字，判重或精确匹配标题时要注意；重名条目会被系统追加 `_YYMMDDHHmmss_N.` 后缀
+- `get_knowledge_list` 传 `tags` 后范围是整个知识库，`folder_id` 被忽略；标签名区分大小写，精确匹配
+- `search_knowledge` 实测不返回 `is_end` / `next_cursor`，调用一次即可
+- 文件夹（`media_type=99`）不能打标签；标签名长度 1–25 个字符
 - 文件扩展名必须正确提取，用于 `media_type` 检测和 `file_ext` 字段（无点号，如 `pdf`）
 - COS 上传时 `--content-type` 应传入文件的实际 MIME 类型，非 `application/octet-stream`
 - 当用户提供 URL 添加到知识库时，必须先检测是否文件型 URL → see `references/api.md §URL Type Detection`
