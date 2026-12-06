@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ima-kb-ops 离线测试：规则引擎、分页/重试、参数解析、运营摘要、笔记内容准备、递归采集、失效 ID 自愈。
+ * nbder-ima-kb-ops 离线测试：规则引擎、分页/重试、参数解析、运营摘要、笔记内容准备、递归采集、失效 ID 自愈。
  * 一键运行：node scripts/test-kb-ops.cjs
  *
  * 前置条件：无需真实凭证、无网络。IMA API 用 stub 的 imaApi 替代，响应形状按 2026-12 实测：
@@ -42,7 +42,7 @@ async function test(name, fn) {
 }
 
 function tmpFile(name, content) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ima-kb-ops-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nbder-ima-kb-ops-'));
   const file = path.join(dir, name);
   fs.writeFileSync(file, content);
   return file;
@@ -218,7 +218,7 @@ async function main() {
     assert.strictEqual(typeof imaApi, 'function');
   });
   await test('新旧目录并存时优先 nbder-ima-skill；只有旧目录时回退 ima-skill', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ima-kb-ops-root-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nbder-ima-kb-ops-root-'));
     for (const name of ['nbder-ima-skill', 'ima-skill']) {
       const dir = path.join(root, name);
       fs.mkdirSync(dir);
@@ -377,10 +377,10 @@ async function main() {
     assert.throws(() => note.prepareNoteContent({ content: '   \n ' }), /内容为空/);
   });
   await test('文件来源严格 UTF-8：非法字节与 BOM', () => {
-    const bad = path.join(os.tmpdir(), `ima-kb-ops-bad-${Date.now()}.md`);
+    const bad = path.join(os.tmpdir(), `nbder-ima-kb-ops-bad-${Date.now()}.md`);
     fs.writeFileSync(bad, Buffer.from([0x23, 0x20, 0xd6, 0xd0, 0xce, 0xc4])); // GBK 的 "# 中文"
     assert.throws(() => note.prepareNoteContent({ file: bad, title: 'x' }), /不是合法 UTF-8/);
-    const bom = path.join(os.tmpdir(), `ima-kb-ops-bom-${Date.now()}.md`);
+    const bom = path.join(os.tmpdir(), `nbder-ima-kb-ops-bom-${Date.now()}.md`);
     fs.writeFileSync(bom, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('# 带BOM\n正文', 'utf8')]));
     assert.strictEqual(note.prepareNoteContent({ file: bom }).title, '带BOM');
     fs.unlinkSync(bad);
@@ -440,7 +440,7 @@ async function main() {
     const log = () => {};
     assert.throws(() => resolveTargets({ publisher: true, kb: [], kbName: [], all: true }, log), /只能选一种/);
     assert.deepStrictEqual(resolveTargets({ publisher: false, kb: ['x', 'y'], kbName: [], all: false }, log).ids, ['x', 'y']);
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ima-kb-ops-pub-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nbder-ima-kb-ops-pub-'));
     fs.mkdirSync(path.join(dir, 'publisher'));
     fs.writeFileSync(path.join(dir, 'publisher', 'topics.json'), JSON.stringify(topics));
     const prev = process.env.IMA_PUBLISHER_DIR;

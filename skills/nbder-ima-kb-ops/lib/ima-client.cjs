@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ima-kb-ops 共享客户端：定位 nbder-ima-skill 的 ima_api.cjs，封装调用与游标分页。
+ * nbder-ima-kb-ops 共享客户端：定位 nbder-ima-skill 的 ima_api.cjs，封装调用与游标分页。
  *
  * 本文件不实现鉴权。凭证、多 profile、--debug 全部复用 nbder-ima-skill（基于官方二次开发，可独立安装）。
  * 旧目录名 ima-skill 仅作为过渡期回退保留；新安装一律用 nbder-ima-skill。
