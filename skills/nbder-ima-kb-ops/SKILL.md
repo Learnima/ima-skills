@@ -1,5 +1,5 @@
 ---
-name: ima-kb-ops
+name: nbder-ima-kb-ops
 description: |
   IMA 知识库运营工具箱：只读巡检（重复条目、弱标题、空简介、空文件夹、失效的知识库 ID）+ 知识号运营摘要（发文节奏、选题池进度、停更告警）+ 笔记挂库。
   当用户说「巡检知识库」「查知识库重复内容」「找弱标题」「知识号运营周报」「知识库最近怎么样」「停更多久了」「把这篇笔记挂到知识库」「笔记转知识」「把这段内容整理成笔记发到知识号」时触发；
@@ -23,13 +23,13 @@ metadata:
     - kbId 失效
 ---
 
-# ima-kb-ops
+# nbder-ima-kb-ops
 
 一句话：**给 IMA 知识库做"体检 + 运营看板 + 笔记入库"的命令行工具，建立在 nbder-ima-skill 之上，不重复实现任何鉴权与 API。**
 
 ```
 nbder-ima-skill（基础：凭证 / ima_api.cjs / notes / knowledge-base；独立安装，无需官方包）
-    └── ima-kb-ops（本技能）
+    └── nbder-ima-kb-ops（本技能）
           ├── scripts/audit.cjs       只读：巡检 → JSON + Markdown
           ├── scripts/summary.cjs     只读：运营摘要 → JSON + Markdown
           └── scripts/note-to-kb.cjs  写入：新建笔记并挂到知识库（本技能唯一会写入的脚本）

@@ -18,7 +18,7 @@
 ### 变更 (Changed)
 
 - **SKILL.md frontmatter 合规**：`version` / `requires` 移入 `metadata`，通过 skill-creator 的 `quick_validate.py`（Agent Skills 规范顶层只允许 name / description / license / allowed-tools / metadata / compatibility）
-- **知识库 ID 须用 OpenAPI 新格式**：IMA OpenAPI 现只接受 `ima_kb_XXXXXXXX`，2026-08 前保存的 base64 式 kbId 会返回 `220004`，openapi 模式会因此失败。排查与自动重解析可用同级技能 `ima-kb-ops` 的 `node scripts/summary.cjs`
+- **知识库 ID 须用 OpenAPI 新格式**：IMA OpenAPI 现只接受 `ima_kb_XXXXXXXX`，2026-08 前保存的 base64 式 kbId 会返回 `220004`，openapi 模式会因此失败。排查与自动重解析可用同级技能 `nbder-ima-kb-ops` 的 `node scripts/summary.cjs`
 
 ### 新增 (Added)
 
