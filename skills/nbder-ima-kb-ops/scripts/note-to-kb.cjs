@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 笔记挂库（本技能里唯一会写入 IMA 的脚本）：新建笔记（import_doc）→ 关联到知识库（add_knowledge media_type=11），
+ * 笔记挂库（写入 IMA；本技能的另一个写入脚本是 import-urls.cjs）：新建笔记（import_doc）→ 关联到知识库（add_knowledge media_type=11），
  * 或把已有笔记（--note-id）挂到知识库。发布与对话沉淀共用这一条链路。
  *
  * 用法：

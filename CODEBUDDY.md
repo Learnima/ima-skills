@@ -28,12 +28,14 @@ skills/nbder-ima-publisher/       # automated "knowledge account" publisher (v2.
   references/                     # workflow-review, kb-configuration, troubleshooting, error-codes
 skills/nbder-skill-creator/       # vendored skill-creator (eval/benchmark/description optimizer)
   SKILL.md, agents/, references/schemas.md, scripts/*.py, eval-viewer/
-skills/nbder-ima-kb-ops/                 # knowledge-base ops toolbox built on nbder-ima-skill (audit / summary / note-to-kb)
+skills/nbder-ima-kb-ops/                 # knowledge-base ops toolbox built on nbder-ima-skill (audit / summary / note-to-kb / import-urls + enrich SOP)
   SKILL.md, meta.json              # version + required_binaries + depends_on (nbder-ima-skill, legacy_fallback: ima-skill, optional publisher)
+  references/enrich.md             # inventory-and-enrich procedure merged from the agent-created skill ima-kb-audit-and-enrich (verification ladder, failing sources, search + citation discipline, report structure)
   lib/                             # ima-client.cjs (locate ima_api.cjs, callIma w/ -200 & rate-limit retry, cursor paginate, shape normalization)
                                    # cli.cjs (parseArgs, saveReport, UTC dates, exitCode-safe fail), rules.cjs (audit rule engine, pure)
                                    # ops-summary.cjs (publisher topics/state parsing + summary computation, pure), note-content.cjs (UTF-8 strict, H1 normalization)
-  scripts/                         # audit.cjs (read-only), summary.cjs (read-only), note-to-kb.cjs (ONLY writer), test-kb-ops.cjs (offline suite)
+                                   # url-import.cjs (URL entry parsing, ≤10-per-call batching, import_urls result normalization, post-write verification, pure + ctx-injected)
+  scripts/                         # audit.cjs (read-only), summary.cjs (read-only), note-to-kb.cjs (writer), import-urls.cjs (writer + --reverify read-only), test-kb-ops.cjs (offline suite)
 test-profiles.cjs                 # root-level integration test for credential profiles
 README.md                         # install + credential setup + usage examples
 ```
@@ -63,11 +65,11 @@ node skills/nbder-ima-publisher/scripts/test-callImaApi.cjs        # 6 cases: ex
 node skills/nbder-ima-publisher/scripts/test-kb-pagination.cjs     # cursor pagination parsing
 node skills/nbder-ima-publisher/scripts/test-retry-backoff.cjs     # AI retry/backoff (sleep stubbed)
 node skills/nbder-ima-publisher/scripts/test-ima-credentials.cjs    # 8 cases: hasResolvableCredentials (explicit/env/loadCredentials/legacy heuristic)
-node skills/nbder-ima-kb-ops/scripts/test-kb-ops.cjs                      # 39 cases: rule engine, paginate/retry (-200/110021), 220004 self-heal, summary, note-content, recursion
+node skills/nbder-ima-kb-ops/scripts/test-kb-ops.cjs                      # 55 cases: rule engine, paginate/retry (-200/110021), 220004 self-heal, summary, note-content, recursion, import_urls batching/verification/reverify
 python skills/nbder-skill-creator/scripts/quick_validate.py <skill-dir>   # SKILL.md validation
 ```
 
-"Run a single test": there is no per-case CLI selector — run the single test script file for that suite; to isolate one case, edit the plain `test(name, fn)` / assertion calls in that file. `test-profiles.cjs` uses fake credentials, needs no network, and temporarily backs up then restores `~/.config/ima/config`, `client_id`, `api_key`. `test-kb-ops.cjs` is offline except its last case, which spawns `note-to-kb.cjs --dry-run` with a stale-format kbId and expects the real API to answer `220004` (read-only, needs nbder-ima-skill credentials like any API call).
+"Run a single test": there is no per-case CLI selector — run the single test script file for that suite; to isolate one case, edit the plain `test(name, fn)` / assertion calls in that file. `test-profiles.cjs` uses fake credentials, needs no network, and temporarily backs up then restores `~/.config/ima/config`, `client_id`, `api_key`. `test-kb-ops.cjs` is offline except its last two cases, which spawn `note-to-kb.cjs --dry-run` / `import-urls.cjs --dry-run` with a stale-format kbId and expect the real API to answer `220004` (read-only, needs nbder-ima-skill credentials like any API call). The `import-urls.cjs` CLI cases run against a stub `ima_api.cjs` written to a temp dir and pointed at via `IMA_API_SCRIPT`.
 
 ### Helper scripts (nbder-ima-skill)
 
@@ -95,9 +97,11 @@ bash scripts/enable.sh                 # sandbox recovery: validates files/confi
 node scripts/audit.cjs [--publisher | --kb <id>... | --kb-name <name>... | --all] [--recurse [--max-depth 3]] [--json] [--save <base>] [--fail-on high|medium] [--ignore-rule <rule>] [--profile <p>]
 node scripts/summary.cjs [--days 7] [--stale-days 2] [--today YYYY-MM-DD] [--no-kb] [--state <p>] [--topics <p>] [--json] [--save <base>] [--profile <p>]
 node scripts/note-to-kb.cjs (--file <path.md> | --content <text> | --note-id <id>) (--kb <id> | --kb-name <name>) [--title <t>] [--folder <id>] [--note-folder <id|name>] [--no-attach] [--dry-run] [--profile <p>]   # WRITES unless --dry-run
+node scripts/import-urls.cjs (--kb <id> | --kb-name <name>) (--url <URL|'URL | 特征句'>... | --file <list.txt>) [--folder <name|id>] [--wait <sec>] [--interval <sec>] [--save <base>] [--dry-run] [--profile <p>]   # WRITES (import_urls) unless --dry-run
+node scripts/import-urls.cjs --reverify <report.json> [--wait <sec>] [--save <base>]   # read-only re-check of entries not yet confirmed
 ```
 
-stdout = report only (Markdown, or JSON with `--json`); progress/warnings go to stderr. `--save <base>` writes `<base>.json` + `<base>.md`. Exit codes: 0 ok, 1 error, 2 only for `audit.cjs --fail-on` threshold. Errors are one stderr line `{"code":…,"msg":…}`.
+stdout = report only (Markdown, or JSON with `--json`; `note-to-kb.cjs` / `import-urls.cjs` always emit JSON); progress/warnings go to stderr. `--save <base>` writes `<base>.json` + `<base>.md`. Exit codes: 0 ok, 1 error, 2 for `audit.cjs --fail-on` threshold or when `import-urls.cjs` could not confirm every URL as indexed. Errors are one stderr line `{"code":…,"msg":…}`.
 
 ### Skill-creator scripts (run from `skills/nbder-skill-creator/`)
 
@@ -158,7 +162,8 @@ Upstream official docs lag; nbder-ima-skill carries the observed shapes in `api.
 - **Note images (1.1.10)**: handled only by the notes module via `notes/scripts/note-images.cjs`, never through knowledge-base `create_media`/`add_knowledge`/`get_media_info`. Original file must be < 3 MiB, PNG/JPEG/WebP, with real-signature/MIME consistency; mixed Markdown is split into text+one-image batches, preflight all images before any `append_doc`, stop on first failed batch.
 - Never expose `knowledge_base_id` / `media_id` / `folder_id` / `note_id` to end users; note bodies are private in group chats.
 - **Management write gate** (`knowledge-base/SKILL.md` §管理类写操作安全门, root rule 7): for tag/manage/permission writes — confirm target + `role_type` (普通成员 → refuse), always pass the name double-check params and stop on `220001` instead of dropping them, act only on an explicit user request, and preview the blast radius (counts via `tag_list` / `get_knowledge_list tags=[…]`) before `tag_delete`, `tag_rename`, cross-KB moves or permission changes. There is no delete/undo API for KBs, folders or files — never invent one; tell the user to use the ima client. IDs are passed verbatim.
-- **nbder-ima-kb-ops write safety**: `audit.cjs` / `summary.cjs` never call a write endpoint; `note-to-kb.cjs` is the only writer. It validates the target KB (`get_knowledge_base`) **before** `import_doc`, so a `220004` stale id cannot leave an orphan note; if `add_knowledge` fails after the note was created it emits the `note_id` plus the exact `--note-id` retry command. `import_doc` is called without `title` (`ImportNoteReq` has no such field) — the title comes from the H1, which `note-content.cjs` prepends when missing.
+- **nbder-ima-kb-ops write safety**: `audit.cjs` / `summary.cjs` never call a write endpoint; the writers are `note-to-kb.cjs` and `import-urls.cjs` (since 0.2.0, when the `ima-kb-audit-and-enrich` procedure was merged in). `note-to-kb.cjs` validates the target KB (`get_knowledge_base`) **before** `import_doc`, so a `220004` stale id cannot leave an orphan note; if `add_knowledge` fails after the note was created it emits the `note_id` plus the exact `--note-id` retry command. `import_doc` is called without `title` (`ImportNoteReq` has no such field) — the title comes from the H1, which `note-content.cjs` prepends when missing. `import-urls.cjs` resolves the KB by name or id (220004 guard), refuses when `role_type` is 「普通成员」, resolves the folder (root = KB id, because `import_urls` requires `folder_id`), sends flat `urls` batches of ≤10, stops at the first batch-level error (later entries stay `not-imported`), then verifies each accepted `media_id`: still listed in the folder + `search_knowledge` finds it for the entry's 特征句. Only `indexed` counts as success; `ret_code=0` alone does not. There is no delete API, so a bad import cannot be undone programmatically — the Markdown report never prints `media_id` and the procedure says to list junk for the user to remove in the ima client.
+- **Why `search_knowledge` is the verification signal (measured 2026-12-07, read-only)**: `get_knowledge_list` items carry only `{media_id, title, parent_folder_id, tags, media_type}` — no parse state. `get_media_info` returns `url_info.url` that is a signed `*.ima.myqcloud.com` snapshot (with required headers) for files, the original `mp.weixin.qq.com` link for WeChat articles, an `https://ima.qq.com/wiki/?shareId=…` viewer shell (~13KB HTML, not the body) for web pages, and a `chrome://note` link for notes. `search_knowledge` returns up to 25 items with an empty `highlight_content`; a 6-char phrase from an existing item's title returned that `media_id` at rank 1. The connector-only fields `media_state` / `parse_progress` / `file_size` are not available through OpenAPI.
 - **No `process.exit()` in nbder-ima-kb-ops scripts**: on Windows with redirected pipes it can hit a libuv assertion (`Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)`, exit `0xC0000409`). Set `process.exitCode` and let the event loop drain.
 
 ## Docs map
@@ -167,7 +172,7 @@ Upstream official docs lag; nbder-ima-skill carries the observed shapes in `api.
 - `skills/nbder-ima-skill/SKILL.md` — routing, 全局规则, credential priority, API template, error model, update check, detailed UTF-8 / PowerShell rules.
 - `skills/nbder-ima-skill/{notes,knowledge-base}/SKILL.md` + `references/api.md` — endpoint decision tables, enums, pagination, error codes; `knowledge-base/references/{tag,manage,permission}.md` — extension APIs (verification status in each file header).
 - `skills/nbder-ima-publisher/SKILL.md` — full publisher workflow, CLI, config, prompt templates, troubleshooting; `references/` for troubleshooting, error codes, KB configuration, workflow review; `CHANGELOG.md` for v2.x history.
-- `skills/nbder-ima-kb-ops/SKILL.md` — decision table (audit / summary / note-to-kb), rule table with severities, CLI flags, exit codes, and the observed-vs-documented API shapes.
+- `skills/nbder-ima-kb-ops/SKILL.md` — decision table (audit / summary / note-to-kb / import-urls), rule table with severities, CLI flags, exit codes, and the observed-vs-documented API shapes; `references/enrich.md` — inventory-and-enrich procedure (channel mapping vs the ima-mcp connector, verification ladder, known-failing sources, source-search and citation discipline, report structure).
 - `skills/nbder-skill-creator/SKILL.md` — eval/benchmark/description-optimization loop; `agents/*.md` for grader/comparator/analyzer; `references/schemas.md` for eval JSON schemas.
 
 ## Gotchas

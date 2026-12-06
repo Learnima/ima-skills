@@ -344,6 +344,18 @@ async function assertKnowledgeBaseUsable(ctx, kbId, { knownName = '' } = {}) {
   return info;
 }
 
+/**
+ * 按 ID 取知识库在 search_knowledge_base 里的条目（带 role_type，写操作前用来确认角色）。
+ * 2026-12-04 实测该接口接受 knowledge_base_id；查不到时返回 null。
+ */
+async function findKnowledgeBaseById(ctx, id) {
+  const data = await callIma(ctx, 'openapi/wiki/v1/search_knowledge_base', {
+    query: '', cursor: '', limit: PAGE_LIMIT_KB_LIST, knowledge_base_id: id,
+  });
+  const list = (Array.isArray(data.info_list) ? data.info_list : []).map(normalizeKbSummary).filter(Boolean);
+  return list.find((kb) => kb.id === id) || (list.length === 1 ? list[0] : null);
+}
+
 module.exports = {
   ImaApiError,
   ERR_PROGRAMMATIC,
@@ -366,4 +378,5 @@ module.exports = {
   listKnowledgeItems,
   resolveKnowledgeBases,
   assertKnowledgeBaseUsable,
+  findKnowledgeBaseById,
 };

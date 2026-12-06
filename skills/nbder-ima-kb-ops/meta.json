@@ -1,10 +1,10 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "required_binaries": [
     {
       "name": "node",
       "min_version": "18.0.0",
-      "reason": "Runs .cjs scripts (audit.cjs, summary.cjs, note-to-kb.cjs) and provides global fetch via ima_api.cjs"
+      "reason": "Runs .cjs scripts (audit.cjs, summary.cjs, note-to-kb.cjs, import-urls.cjs) and provides global fetch via ima_api.cjs"
     }
   ],
   "depends_on": [

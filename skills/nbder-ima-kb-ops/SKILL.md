@@ -1,10 +1,10 @@
 ---
 name: nbder-ima-kb-ops
 description: |
-  IMA 知识库运营工具箱：只读巡检（重复条目、弱标题、空简介、空文件夹、失效的知识库 ID）+ 知识号运营摘要（发文节奏、选题池进度、停更告警）+ 笔记挂库。
-  当用户说「巡检知识库」「查知识库重复内容」「找弱标题」「知识号运营周报」「知识库最近怎么样」「停更多久了」「把这篇笔记挂到知识库」「笔记转知识」「把这段内容整理成笔记发到知识号」时触发；
-  publisher 报 220004、openapi 模式发不出去、topics.json 的 kbId 失效时也用它排查。
-  不适用于：基础的笔记/知识库读写与文件上传（用 nbder-ima-skill）、每日自动发文（用 nbder-ima-publisher）。
+  IMA 知识库运营工具箱：只读巡检（重复条目、弱标题、空简介、空文件夹、失效的知识库 ID）+ 知识号运营摘要（发文节奏、选题池进度、停更告警）+ 笔记挂库 + 知识库盘点与补强（盘点 → 找缺口 → 网页补源 → 回读验证）。
+  当用户说「巡检知识库」「查知识库重复内容」「找弱标题」「知识号运营周报」「知识库最近怎么样」「停更多久了」「把这篇笔记挂到知识库」「笔记转知识」「盘点知识库」「知识库缺什么」「给知识库补资料」「把这些网页加进知识库并确认入库」「导入后搜不到」时触发；
+  publisher 报 220004、openapi 模式发不出去、topics.json 的 kbId 失效、import_urls 报缺参数或导入的条目不见时也用它排查。
+  不适用于：笔记读写与文件上传（用 nbder-ima-skill）、每日自动发文（用 nbder-ima-publisher）。
 metadata:
   openclaw:
     emoji: '🧭'
@@ -19,20 +19,28 @@ metadata:
     - 停更
     - 笔记挂库
     - 笔记转知识
+    - 知识库盘点
+    - 知识库补强
+    - 补资料
+    - 网页补源
+    - 回读验证
     - 220004
     - kbId 失效
+    - import_urls
 ---
 
 # nbder-ima-kb-ops
 
-一句话：**给 IMA 知识库做"体检 + 运营看板 + 笔记入库"的命令行工具，建立在 nbder-ima-skill 之上，不重复实现任何鉴权与 API。**
+一句话：**给 IMA 知识库做"体检 + 运营看板 + 笔记入库 + 盘点补强"的命令行工具，建立在 nbder-ima-skill 之上，不重复实现任何鉴权与 API。**
 
 ```
 nbder-ima-skill（基础：凭证 / ima_api.cjs / notes / knowledge-base；独立安装，无需官方包）
     └── nbder-ima-kb-ops（本技能）
-          ├── scripts/audit.cjs       只读：巡检 → JSON + Markdown
-          ├── scripts/summary.cjs     只读：运营摘要 → JSON + Markdown
-          └── scripts/note-to-kb.cjs  写入：新建笔记并挂到知识库（本技能唯一会写入的脚本）
+          ├── scripts/audit.cjs        只读：巡检 → JSON + Markdown
+          ├── scripts/summary.cjs      只读：运营摘要 → JSON + Markdown
+          ├── scripts/note-to-kb.cjs   写入：新建笔记并挂到知识库（自己写的文章）
+          ├── scripts/import-urls.cjs  写入：网页 / 公众号文章批量入库 + 回读验证（别人的网页）
+          └── references/enrich.md     盘点与补强的完整规程：验证阶梯、易失败的来源、检索与引用纪律、报告结构
     └── nbder-ima-publisher（可选）：提供 topics.json / publisher-state.json 作为巡检范围与运营数据
 ```
 
@@ -50,13 +58,17 @@ nbder-ima-skill（基础：凭证 / ima_api.cjs / notes / knowledge-base；独�
 | 巡检、查重、弱标题、空简介、空文件夹、根目录堆积 | `audit.cjs` | 只读 | `node scripts/audit.cjs --publisher --recurse` |
 | 运营周报、发文节奏、停更、选题池进度、知识库成员数 | `summary.cjs` | 只读 | `node scripts/summary.cjs --days 7` |
 | 把笔记/会话/文章挂到知识库、笔记转知识 | `note-to-kb.cjs` | **写入** | `node scripts/note-to-kb.cjs --file draft.md --kb-name "知识号名"` |
+| 盘点知识库、找缺口、逐文件夹看条目 | `audit.cjs --recurse` + `get_knowledge_list` | 只读 | `node scripts/audit.cjs --kb-name "知识库名" --recurse`，再按文件夹列条目 |
+| 给知识库补网页 / 公众号文章，并确认入库 | `import-urls.cjs` | **写入** | `node scripts/import-urls.cjs --kb-name "知识库名" --folder "文件夹名" --file urls.txt --dry-run` |
+| 导入的条目不见了 / 搜不到 / 要复查 | `import-urls.cjs --reverify` | 只读 | `node scripts/import-urls.cjs --reverify reports/enrich.json --wait 600` |
 | publisher 报 220004 / openapi 发不出去 | `summary.cjs` → 再看「建议动作」 | 只读 | 同运营摘要；失效的 kbId 会被自动解析成新 ID |
 
 易混淆场景：
 
 | 用户说的 | 实际要做 | 不要 |
 | --- | --- | --- |
-| "把这篇文章发到知识号" | `note-to-kb.cjs`（建笔记 + 挂库） | 不要用 nbder-ima-skill 的 `import_urls`（那是收藏网页） |
+| "把这篇文章发到知识号" | `note-to-kb.cjs`（建笔记 + 挂库） | 不要用 nbder-ima-skill 的 `import_urls`（那是收藏别人的网页） |
+| "把这个网页收进知识库" | `import-urls.cjs`（一条或多条都行，自带回读验证） | 不要为了转存网页正文去用 `note-to-kb.cjs`，除非源站 IMA 抓不到（见 `references/enrich.md` 第 3 节） |
 | "每天自动发一篇" | 交给 `nbder-ima-publisher` | 本技能不负责定时 |
 | "知识库有多少重复" | `audit.cjs`，结果只给建议 | 不要自动删除/合并任何条目 |
 | "帮我巡检所有知识库" | 先问是 publisher 里的还是账号下全部（`--all`）；账号有几百个库时 `--all` 要配合 `--max-kb` | 不要默认全量扫描 |
@@ -130,11 +142,34 @@ node scripts/note-to-kb.cjs --file draft.md --kb-name "xx" --dry-run
 
 面向用户汇报时只说「已挂到知识库「XX」」，不要展示 `note_id` / `media_id` / `knowledge_base_id`。
 
+## 盘点与补强（先审计再写入）
+
+对知识库做**盘点 → 找缺口 → 补来源 → 回读验证 → 出报告**。核心原则：**不能靠推断，全靠读写验证。** 动手前先读 [`references/enrich.md`](references/enrich.md)（通道对照、验证阶梯、已知会失败的来源、找官方原文的检索技巧、引用纪律、报告结构）。
+
+```bash
+# ① 盘点（只读）：结构体检，再按文件夹逐条看标题判断是否贴题
+node scripts/audit.cjs --kb-name "知识库名" --recurse
+
+# ② 补源（写入）：urls.txt 每行 "URL | 特征句"，先 dry-run
+node scripts/import-urls.cjs --kb-name "知识库名" --folder "文件夹名" --file urls.txt --dry-run
+node scripts/import-urls.cjs --kb-name "知识库名" --folder "文件夹名" --file urls.txt --wait 600 --save reports/enrich
+
+# ③ 复查（只读，可反复执行，直到全部「已索引」）
+node scripts/import-urls.cjs --reverify reports/enrich.json --wait 600
+```
+
+1. **定位**：按名称精确匹配目标库；不要用分享链接里猜的 ID。
+2. **盘点先读不写**：条目数说明不了贴不贴题，要逐条读 `title`。跑题或名实不符的目录只记录并给移出建议，**不代用户删除**（OpenAPI 没有删除接口）。
+3. **补源**：写入前自己先确认来源是原文；不要靠编号规律猜 URL。IMA 抓不到的源，把本机读到的正文整理成 Markdown 走 `note-to-kb.cjs`。
+4. **验证**：`ret_code=0` 只是被受理。只有「已索引」（条目仍在列表里，且 `search_knowledge` 按特征句能找回）才能报告入库成功；`import-urls.cjs` 退出码 2 表示还不能报告成功。
+5. **失败的源换源，不要重试**（清单见 reference）。
+6. **报告**：写入清单（来源 / 状态）、目录名实相符度、待处理清单（只列不删）、内容风险、接口能力实测表、仍缺的方向。
+
 ## 输出与退出码
 
-- stdout 只有报告（Markdown；`--json` 时为 JSON），进度/警告全在 stderr，可直接重定向落盘。
+- stdout 只有报告（Markdown；`--json` 时为 JSON；`note-to-kb.cjs` / `import-urls.cjs` 恒为 JSON），进度/警告全在 stderr，可直接重定向落盘。
 - `--save <path>` 同时写 `<path>.json` 与 `<path>.md`。
-- 退出码：0 正常；1 运行错误；2 仅 `audit.cjs --fail-on` 达阈值。
+- 退出码：0 正常；1 运行错误；2 `audit.cjs --fail-on` 达阈值，或 `import-urls.cjs` 有条目未能确认入库。
 - 错误统一是 stderr 上一行 `{"code":-100|220004|...,"msg":"..."}`，`msg` 可直接展示给用户。
 
 ## 注意事项（2026-12 实测；nbder-ima-skill 已把同样内容写进 `knowledge-base/references/api.md` 的「实测补充」，上游官方文档可能仍滞后）
@@ -143,6 +178,8 @@ node scripts/note-to-kb.cjs --file draft.md --kb-name "xx" --dry-run
 - `search_knowledge_base` 返回的是 `kb_id` / `kb_name`（不是文档的 `id` / `name`），并带 `content_count` / `member_count` / `description`。
 - `get_knowledge_list` 里**文件夹没有 `folder_id` 键**：`media_type=99` 即文件夹，`media_id` 形如 `folder_xxx`，用它作为 `folder_id` 再深入。根目录条目的 `parent_folder_id` 等于知识库 ID，不是空。
 - 列表接口会把长标题截断成约 40 字的 `..`，查重按截断后的标题比对，结果需人工确认。
-- 巡检与摘要**不修改任何内容**；`note-to-kb.cjs` 是唯一的写入脚本。
+- `import_urls` 必须同时带 `knowledge_base_id` 与 `folder_id`（根目录传知识库 ID），`urls` 是扁平数组、每次最多 10 个。
+- **列表条目没有解析状态字段**。`get_media_info` 对网页返回 `ima.qq.com/wiki/?shareId=…` 分享页（页面外壳，不是正文），对文件返回带签名请求头的 COS 快照，对公众号文章返回原链接。确认网页正文是否入库要靠 `search_knowledge`，详见 `references/enrich.md`。
+- 巡检、摘要与复查**不修改任何内容**；写入脚本只有 `note-to-kb.cjs` 和 `import-urls.cjs`。条目无法通过接口删除，同一 URL 重复导入是否去重也未实测——导入前先核对清单。
 - 账号下知识库很多时 `--all` 要配 `--max-kb`；脚本内置频控退避（110021）与每库间隔 `--delay-ms`。
 - 不要用 `process.exit()`：Windows 下管道句柄未关闭时会触发 libuv 断言崩溃（退出码 `0xC0000409`），用 `process.exitCode`。

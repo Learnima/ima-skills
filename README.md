@@ -15,7 +15,7 @@
 | 技能 | 作用 | 依赖 |
 | --- | --- | --- |
 | [`skills/nbder-ima-skill`](skills/nbder-ima-skill) | IMA OpenAPI 基础能力：笔记读写、知识库上传/搜索/浏览、标签管理、知识库与权限管理；基于官方二次开发，可独立安装 | Node.js 18+ |
-| [`skills/nbder-ima-kb-ops`](skills/nbder-ima-kb-ops) | 知识库巡检（只读）、知识号运营摘要（只读）、笔记挂库 | `nbder-ima-skill`；巡检 publisher 时需 `nbder-ima-publisher` |
+| [`skills/nbder-ima-kb-ops`](skills/nbder-ima-kb-ops) | 知识库巡检（只读）、知识号运营摘要（只读）、笔记挂库、知识库盘点与补强（网页补源 + 回读验证） | `nbder-ima-skill`；巡检 publisher 时需 `nbder-ima-publisher` |
 | [`skills/nbder-ima-publisher`](skills/nbder-ima-publisher) | 知识号自动运营：选题 → AI 生成 → 定时发布 | `nbder-ima-skill`（openapi 模式） |
 | [`skills/nbder-skill-creator`](skills/nbder-skill-creator) | 创建/评估/优化 skill 的工具链 | Python 3 + PyYAML |
 
@@ -28,7 +28,10 @@ cd $HOME/.jcode/skills/nbder-ima-kb-ops
 node scripts/audit.cjs --publisher --recurse        # 巡检 publisher 选题池里的知识库（只读）
 node scripts/summary.cjs                            # 近 7 天运营摘要 + 建议动作（只读）
 node scripts/note-to-kb.cjs --file draft.md --kb-name "知识号名" --dry-run   # 先 dry-run，再去掉 --dry-run 写入
+node scripts/import-urls.cjs --kb-name "知识号名" --folder "文件夹名" --file urls.txt --dry-run   # 网页补源：urls.txt 每行 "URL | 特征句"
 ```
+
+> 盘点知识库、补权威来源并确认入库的完整流程（先盘点、再写入、回读验证）见 [`skills/nbder-ima-kb-ops/references/enrich.md`](skills/nbder-ima-kb-ops/references/enrich.md)。`import_urls` 返回 `ret_code=0` 只代表请求被受理，`import-urls.cjs` 会继续用 `search_knowledge` 确认正文已索引，全部确认才以退出码 0 结束。
 
 > 2026-12 起 IMA OpenAPI 的知识库 ID 形如 `ima_kb_XXXXXXXX`，旧 ID 返回 `220004`。`summary.cjs` 会把失效的 kbId 自动解析成新 ID 并排在建议动作第一条。规则、输出与实测注意事项见 [`skills/nbder-ima-kb-ops/SKILL.md`](skills/nbder-ima-kb-ops/SKILL.md)。
 
@@ -217,5 +220,5 @@ Copy-Item -Recurse -Force "skills/nbder-ima-skill" "$HOME/.jcode/skills/nbder-im
 ## 更多信息
 
 - 技能规则与 API 能力详见 [`skills/nbder-ima-skill/SKILL.md`](skills/nbder-ima-skill/SKILL.md)
-- 知识库巡检 / 运营摘要 / 笔记挂库详见 [`skills/nbder-ima-kb-ops/SKILL.md`](skills/nbder-ima-kb-ops/SKILL.md)
+- 知识库巡检 / 运营摘要 / 笔记挂库 / 盘点与补强详见 [`skills/nbder-ima-kb-ops/SKILL.md`](skills/nbder-ima-kb-ops/SKILL.md)
 - 环境要求：Git + Node.js 18+
