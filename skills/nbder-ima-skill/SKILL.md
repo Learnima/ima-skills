@@ -9,6 +9,7 @@ description: |
   即使用户没有明确说"知识库"或"笔记"，只要意图涉及文件上传到知识库、网页收藏、
   知识搜索、个人文档存取（如"帮我记一下"、"搜一下知识库里有没有XX"），也应触发此 skill。
 metadata:
+  version: 1.1.10
   homepage: https://ima.qq.com
   openclaw:
     emoji: 🔧
@@ -266,9 +267,46 @@ echo "$resp"
 > - `code≠0` 表示后端业务错误（如参数不合法、权限不足、资源不存在等），**直接将 `msg` 展示给用户**
 > - 常见后端错误码见各子模块的「错误处理」章节
 
-## SKILL Update
+## 版本设置
 
-`ima_api` 已内置更新检查：默认**每天首次 API 调用自动检查一次**，同一天内不会重复检查。
+当前版本 `1.1.10`。**版本与更新检查开关集中在 `meta.json`**；SKILL.md frontmatter 的 `metadata.version` 只是声明，运行时不解析 frontmatter。
+
+| 设置项 | 位置 | 默认值 | 作用 |
+| ------ | ---- | ------ | ---- |
+| `version` | `meta.json` | `1.1.10` | 唯一运行时版本来源；随 `ima-openapi-ctx: skill_version=...` 上报，并作为 `nbder-ima-kb-ops` 的 `depends_on.min_version` 对照基准 |
+| `update_check.enabled` | `meta.json` | `false` | 是否跟随官方 `openapi/check_skill_update`；本 fork 关闭，避免 `instruction` 把用户引导去装官方包 |
+| `IMA_SKILL_VERSION` | 环境变量 | 未设置 | 临时覆盖本次调用的上报版本（options JSON 的 `skillVersion` 优先级更高） |
+| `IMA_FORCE_UPDATE_CHECK=1` / `--force-update-check` | 环境变量 / CLI | 未设置 | 忽略关闭开关与「每天一次」限制，强制检查一次 |
+| `IMA_LAST_CHECK_FILE` | 环境变量 | `~/.config/ima/last_update_check` | 记录当天已检查的日期 |
+
+### 查看版本
+
+```bash
+node -e "const m=require('$SKILL_DIR/meta.json'); console.log(m.name, m.version, 'update_check=' + m.update_check.enabled)"
+```
+
+```powershell
+node -e "const m=require(process.env.USERPROFILE+'/.jcode/skills/nbder-ima-skill/meta.json'); console.log(m.name,m.version,'update_check='+m.update_check.enabled)"
+```
+
+`$SKILL_DIR` 在「API 调用模板」中定义；PowerShell 示例按实际 agent 目录替换 `.jcode`。仓库 `README.md` 的安装校验命令会比对固定的 `1.1.10`，升级版本时须同步修改。
+
+### 临时指定版本
+
+`IMA_SKILL_VERSION=1.1.10` 或 options JSON `{"skillVersion":"1.1.10"}` 只改变本次 `skill_version` 上报与更新检查比对，**不改变已安装的代码或 `meta.json`**。仅用于排查版本相关问题，长期使用会让上报版本与实际能力不一致。
+
+### 升级版本号的步骤
+
+1. 改 `meta.json` 的 `version`（格式必须为 `MAJOR.MINOR.PATCH`；`compareVersions` 按点分数字比较）。
+2. 同步 SKILL.md frontmatter 的 `metadata.version`，以及仓库 `README.md` 的两条安装校验命令、`CODEBUDDY.md` 的版本说明。
+3. `git pull` 后**复制整个目录**（不是只复制 `SKILL.md`）到各安装位置并逐文件核对；`nbder-ima-kb-ops` 的 `depends_on.min_version` 只在确实不兼容时才上调。
+4. 运行 `node test-profiles.cjs` 验证 `ima_api.cjs` 的扩展能力未被覆盖。
+
+> 只改 frontmatter 或只设 `IMA_SKILL_VERSION` 不算升级：运行时版本始终读 `meta.json`。
+
+## SKILL Update（官方更新检查）
+
+`ima_api` 内置更新检查，但**本 fork 默认已关闭**（`update_check.enabled=false`，见「版本设置」）：正常调用不会发起 `openapi/check_skill_update`。只有显式强制检查时才走该流程；开启检查的情况下，同一天只检查一次。
 
 - `latest_version`：最新版本号，格式为 `MAJOR.MINOR.PATCH`
 - `release_desc`：最新版本发布说明
@@ -287,11 +325,13 @@ echo "$resp"
 
 > 更新检查调用本身失败时，会**直接跳过本次检查并继续原请求**，不会抛错。
 
-如需主动触发（忽略"每天一次"限制），可在调用前设置：
+如需主动触发一次（忽略关闭开关与「每天一次」限制），可在调用前设置：
 
 ```bash
 export IMA_FORCE_UPDATE_CHECK=1
 ```
+
+或调用时追加 `--force-update-check`；检查状态记录在 `~/.config/ima/last_update_check`，删除该文件也可重新触发。本 fork 的常规升级不走官方检查，见「版本设置」的升级步骤。
 
 ---
 
