@@ -7,3 +7,7 @@ api_key
 # 临时/测试产物
 *.zip
 gitbutler/
+
+# Python 编译产物，不入库
+__pycache__/
+*.pyc
